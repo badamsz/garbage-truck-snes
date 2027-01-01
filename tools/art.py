@@ -1052,4 +1052,5 @@ def main():
         f.write("#endif\n")
 
 
-main()
+if __name__ == "__main__":
+    main()
