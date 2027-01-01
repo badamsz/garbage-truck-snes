@@ -26,6 +26,8 @@ sprDraw:
     plb
     plb
     lda 10,s
+    clc
+    adc.w frmBase           ; every truck has its own table
     asl a
     tax
     lda.l sprFrames,x
@@ -224,9 +226,9 @@ loadSet:
     plp
     rtl
 
-; Screen layers from the top: 116 lines of panel and sprites, then everything.
+; Screen layers from the top: 120 lines of panel and sprites, then everything.
 menuLines:
-    .db 116, $14, 1, $17, 0
+    .db 120, $14, 1, $17, 0
 
 ; void setStreetMap(u16 street)
 setStreetMap:
@@ -259,9 +261,11 @@ vblankTransfer:
     lda.w boxPend
     beq @nobox
     stz.w boxPend
-    lda.w boxOffset
-    clc
-    adc.w #box_pic
+    lda.w boxPose
+    asl a
+    asl a
+    tax
+    lda.l boxPoses,x
     sta.l $4302
     lda.w #0
     sta.l $2116
@@ -272,7 +276,7 @@ vblankTransfer:
     sep #$20
     lda.b #$80
     sta.l $2115
-    lda.b #:box_pic
+    lda.l boxPoses+2,x
     sta.l $4304
     lda.b #1
     sta.l $420B

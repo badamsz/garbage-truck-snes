@@ -14,12 +14,13 @@
 #define ST_PARTY 4
 #define ST_FADE 5
 #define ST_MENU 6
-#define ST_KNOCK 7 /* oops: the arm tipped the can over */
+#define ST_KNOCK 7 /* oops: the can got tipped over */
+#define ST_FLOOR 8 /* pushing trash into the pit with the wheel loader */
 
 /* engine.asm */
 void sprDraw(u16 frame);
 void sprEnd(void);
-void loadSet(u16 n);          /* a street or OVER_ picture; screen off */
+void loadSet(u16 n);          /* a street, OVER_ picture or SET_TRUCK + n; screen off */
 void setStreetMap(u16 street);
 void loadColumn(u16 srcOffset, u16 vram);
 void vblankTransfer(void);
@@ -36,7 +37,7 @@ void vblankTransfer(void);
 /* shared with engine.asm */
 extern s16 sprX, sprY;
 extern u16 sprAttr, oamIdx;
-extern u16 vbReady, boxPend, boxOffset, colVramR, colSrcR, colVramL, colSrcL;
+extern u16 vbReady, boxPend, boxPose, frmBase, colVramR, colSrcR, colVramL, colSrcL;
 extern u16 palPend, palOffset, mapOff, mapBank, layers, menuOn;
 extern s16 camX, skyX, overX, overY;
 extern u16 bright;
@@ -44,8 +45,8 @@ extern u16 bright;
 extern u16 state, frame;
 
 void gameBoot(void);   /* once, at power-on */
-void gameReset(u16 to); /* set up a street and go to ST_TITLE, ST_MENU or ST_DRIVE;
-                         * the screen must be off */
+void gameReset(u16 to); /* set up a street and go to ST_TITLE, ST_MENU, ST_DRIVE,
+                         * ST_FLOOR or ST_PARTY; the screen must be off */
 void gameUpdate(void);
 void gameDraw(void);
 #endif

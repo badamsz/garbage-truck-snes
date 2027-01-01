@@ -5,11 +5,9 @@
 #include "game.h"
 
 #define TRUCK_Y 124
-#define HOPPER 75       /* where a bin is tipped, from the truck's left edge */
 #define TRUCK_MIN 20
 #define TRUCK_MAX (PIT_X + 92)
 #define CAM_MAX (WORLD_W - 256)
-#define CAM_LEAD 56
 
 #define NEAR 48         /* "close enough" distance to a bin, either side */
 #define V_BACK -18      /* speeds are in 1/16 pixel per frame */
@@ -49,16 +47,26 @@ static const u8 reachTab[3] = {NEAR, 18, 9};    /* how well lined up a grab must
 static const u8 grabVTab[3] = {99, 12, 5};      /* and how slow */
 static const u8 slowTab[3] = {14, 22, 30};      /* top speed beside a full bin */
 
+/* Per truck: side loader, front loader, rear loader. */
+static const s16 reachXTab[3] = {75, LOAD_X, -26};  /* where a bin must be, from the truck's left edge */
+static const s16 leadTab[3] = {56, 40, 80};         /* truck's place on the screen */
+static const s16 stopTab[3] = {134, 182, 134};      /* where a car waits while it works */
+static const s16 liftX[NLIFT] = LIFT_X;             /* dumpster on the turning arm */
+static const s16 liftY[NLIFT] = LIFT_Y;
+#define POSE_LIFT 5     /* first arm picture, after the five of the tipping box */
+
 /* shared with engine.asm */
 s16 sprX, sprY;
 u16 sprAttr, oamIdx;
-u16 vbReady, boxPend, boxOffset, colVramR, colSrcR, colVramL, colSrcL;
+u16 vbReady, boxPend, boxPose, frmBase, colVramR, colSrcR, colVramL, colSrcL;
 u16 palPend, palOffset, mapOff, mapBank, layers, menuOn;
 s16 camX, skyX, overX, overY;
 u16 bright;
 
 u16 state, frame;
 u16 street, color, diff;    /* the three menu choices */
+u16 truck;              /* TRUCK_SIDE, TRUCK_FRONT or TRUCK_REAR */
+s16 reachX, camLead;
 u16 menuRow, fadeTo, tune;
 u16 brakeQ, accelQ, brakeAcc, accelAcc;
 s16 vMax, vSlow, gustMax, gustV;
@@ -90,6 +98,14 @@ s16 kidX[NKIDS];
 u16 pLife[NPART], pX[NPART], pFr[NPART], pGrav[NPART];
 s16 pY[NPART], pVX[NPART], pVY[NPART], pFloor[NPART];
 u16 pNext;
+
+/* tipping floor: the loader and the trash, positions of their top left corners */
+#define NTRASH 12
+s16 ldX, ldY, ldV, ldSub;   /* ldSub: 1/16 pixels left over */
+s16 trX[NTRASH], trY[NTRASH];
+u16 trOn[NTRASH];           /* 1 on the floor, 2.. falling, 0 gone */
+u16 trLeft, floorT, floorEnd;
+u16 floorQuiet;             /* frames since anything useful happened */
 
 static u16 seed;
 static u16 held, down;
@@ -179,7 +195,7 @@ static void queueColumn(s16 col, u16 right)
 
 static void camPlace(void)
 {
-    camX = truckX - CAM_LEAD;
+    camX = truckX - camLead;
     if (camX < 0)
         camX = 0;
     if (camX > CAM_MAX)
@@ -238,6 +254,7 @@ void gameBoot(void)
     street = STREET_SUMMER;
     color = 0;
     diff = 0;
+    truck = TRUCK_SIDE;
     menuRow = 0;
     fadeTo = ST_MENU;
     menuOn = 0;
@@ -254,6 +271,44 @@ void gameBoot(void)
     down = 0;
 }
 
+static void floorStart(void)
+{
+    u16 i, n;
+    n = 4 + binCount;
+    trLeft = n;
+    for (i = 0; i < NTRASH; i++)
+    {
+        trOn[i] = (i < n);
+        trX[i] = 80 + (i >> 2) * 14 + (i & 3) * 30;     /* rows of four, each row a lane */
+        if (i > 3 && i < 8)
+            trX[i] -= 4;
+        trY[i] = 128 + (i >> 2) * 30 + (rnd() & 7);
+    }
+    ldX = 8;
+    ldY = 100;      /* in line with the first lane */
+    ldV = 0;
+    ldSub = 0;
+    floorT = 0;
+    floorQuiet = 0;
+    floorEnd = 0;
+}
+
+static void partyStart(void)
+{
+    partyT = 0;
+    pileH = trLeft ? pileMax : 0;   /* what was not pushed is still there */
+    rounds++;
+    stars = 3;
+    if (knocks)
+        stars--;
+    if (knocks > 3)
+        stars--;
+    tune = 99;
+    musicParty();
+    sfx(SFX_YAY);
+    starBurst(truckX + 56, 110);
+}
+
 void gameReset(u16 to)
 {
     u16 i;
@@ -261,7 +316,9 @@ void gameReset(u16 to)
     seed = 0xACE1 + frame;
     if (seed == 0)
         seed = 1;
-    truckX = TRUCK_MIN;
+    reachX = reachXTab[truck];
+    camLead = leadTab[truck];
+    truckX = (to == ST_PARTY) ? TRUCK_MAX : TRUCK_MIN;
     truckV = 0;
     truckSub = 0;
     i = diff + (diff << 2) + street;
@@ -278,7 +335,6 @@ void gameReset(u16 to)
     startT = 0;
     lined = 0;
     knockT = 0;
-    knocks = 0;
     stars = 0;
     wx = 0;
     wy = 0;
@@ -308,8 +364,13 @@ void gameReset(u16 to)
     chugT = 0;
     hudPop = 0;
     carWait = 0;
-    pileMax = 0;
-    binCount = 0;
+    if (to != ST_FLOOR && to != ST_PARTY)
+    {
+        knocks = 0;
+        pileMax = 0;
+        binCount = 0;
+        trLeft = 0;
+    }
     nearBin = -1;
     pickT = 0;
     tip = 0;
@@ -319,12 +380,16 @@ void gameReset(u16 to)
     carOn = 0;
     idle = IDLE_HINT;
     boxFrame = 0;
-    boxOffset = 0;
-    boxPend = 1;
+    boxPose = truck << 4;
+    boxPend = (to != ST_FLOOR);
+    i = (to == ST_FLOOR) ? 3 : truck;
+    frmBase = i * NFRAMES;
+    loadSet(SET_TRUCK + i);
     palOffset = color << 5;
     palPend = 1;
-    loadSet(street);
-    setStreetMap(street);
+    i = (to == ST_FLOOR) ? PLACE_HALL : street;
+    loadSet(i);
+    setStreetMap(i);
     layers = 0x17;
     menuOn = (to == ST_MENU);
     raining = 0;
@@ -334,6 +399,8 @@ void gameReset(u16 to)
         loadSet(OVER_TITLE);
     else if (to == ST_MENU)
         loadSet(OVER_MENU);
+    else if (to == ST_FLOOR)
+        layers = 0x13;
     else
     {
         raining = 1;
@@ -358,6 +425,13 @@ void gameReset(u16 to)
     }
     bright = 1;
     state = to;
+    if (to == ST_FLOOR)
+        floorStart();
+    if (to == ST_PARTY)
+    {
+        partyStart();
+        return;
+    }
     i = (street == STREET_WINTER || street == STREET_NIGHT);
     if (tune != i)
     {
@@ -467,7 +541,7 @@ static void findNear(void)
     {
         if (binDone[i])
             continue;
-        d = binX[i] - truckX - HOPPER;
+        d = binX[i] - truckX - reachX;
         if (d > -NEAR && d < NEAR)
             nearBin = i;
     }
@@ -534,14 +608,19 @@ static void driveUpdate(void)
             sfx(SFX_CHUG);
             chugT = 16;
             if (nearBin < 0)    /* exhaust */
-                part(truckX - 8, 166, -4, -6, FR_PUFF, 14, 0, 300);
+            {
+                if (truck == TRUCK_REAR)    /* away from the helper */
+                    part(truckX + 84, 112, -12, -8, FR_PUFF, 14, 0, 300);
+                else
+                    part(truckX - 8, 166, -4, -6, FR_PUFF, 14, 0, 300);
+            }
         }
     }
 
     lined = 0;
     if (nearBin >= 0)
     {
-        d = binX[nearBin] - truckX - HOPPER;
+        d = binX[nearBin] - truckX - reachX;
         if (d <= (s16)reachTab[diff] && d >= -(s16)reachTab[diff] && truckV <= (s16)grabVTab[diff] && truckV >= -(s16)grabVTab[diff])
             lined = 1;
     }
@@ -582,7 +661,44 @@ static void driveUpdate(void)
     }
 }
 
+/* Choose the streamed picture: 0-4 tipping the box, then the lift arm. */
+static void setPose(u16 f)
+{
+    if (f != boxFrame)
+    {
+        boxFrame = f;
+        boxPose = (truck << 4) + f;
+        boxPend = 1;
+    }
+}
+
+static void setBox(void)
+{
+    u16 f;
+    f = tip >> 5;
+    if (f > 4)
+        f = 4;
+    setPose(f);
+}
+
 /* ---------------------------------------------------------------- arm */
+/* Front loader: which step of the lift, 0 (down) to NLIFT - 1 (over the top). */
+static u16 liftStep(void)
+{
+    u16 k;
+    if (pickT < A_REACH)
+        return 0;
+    if (pickT < A_UNTIP)
+        k = (pickT - A_REACH) >> 2;
+    else if (pickT < A_DOWN + 6)
+        k = (A_DOWN + 6 - pickT) >> 2;
+    else
+        return 0;
+    if (k > NLIFT - 1)
+        k = NLIFT - 1;
+    return k;
+}
+
 #define K_HIT 20
 #define K_UP 110
 #define K_END 132
@@ -595,7 +711,7 @@ static void knockUpdate(void)
     knockT++;
     x = binX[nearBin];
     if (knockT == 1)
-        sfx(SFX_WHIRR);
+        sfx(truck == TRUCK_REAR ? SFX_POP : SFX_WHIRR);
     if (knockT == K_HIT)
     {
         sfx(SFX_CAN);
@@ -604,6 +720,8 @@ static void knockUpdate(void)
         part(x - 8, BIN_Y, v + v, -44, FR_TRASH2, 92, SPILL, 199);
         part(x - 8, BIN_Y, v, -30, FR_TRASH3, 92, SPILL, 196);
     }
+    if (truck == TRUCK_FRONT)
+        setPose((knockT > 6 && knockT < 44) ? POSE_LIFT : 0);
     if (knockT == K_UP)
         sfx(SFX_POP);
     if (knockT >= K_END)
@@ -613,8 +731,8 @@ static void knockUpdate(void)
 static void pickUpdate(void)
 {
     s16 d;
-    u16 x;
-    d = binX[nearBin] - HOPPER - truckX;
+    u16 x, fr;
+    d = binX[nearBin] - reachX - truckX;
     if (d)
     {   /* line the truck up first */
         if (d > 2)
@@ -626,24 +744,35 @@ static void pickUpdate(void)
         return;
     }
     d = carX - truckX;
-    if (carOn && pickT == 0 && d > -66 && d < 134)
+    if (carOn && pickT == 0 && d > -66 && d < stopTab[truck])
         return;     /* let a passing car clear the truck before the arm moves */
     x = binX[nearBin];
     pickT++;
+    if (truck == TRUCK_FRONT)
+        setPose((pickT > 8 && pickT < A_DOWN + 14) ? POSE_LIFT + liftStep() : 0);
     if (pickT == 1 || pickT == A_REACH + 1 || pickT == A_UNTIP)
-        sfx(SFX_WHIRR);
+        sfx((truck == TRUCK_REAR) ? SFX_POP : SFX_WHIRR);
     if (pickT == A_REACH)
         sfx(SFX_CLUNK);
     if (pickT >= A_TIP && pickT < A_TIP + 40 && (pickT & 7) == 0)
     {
-        part(x - 10 + (rnd() & 7), BIN_TOP + 14, (s16)(rnd() & 15) - 8, 8, FR_TRASH0 + (((pickT >> 3) + nearBin) & 3), 60, 3, 128);
+        fr = FR_TRASH0 + (((pickT >> 3) + nearBin) & 3);
+        if (truck == TRUCK_SIDE)
+            part(x - 10 + (rnd() & 7), BIN_TOP + 14, (s16)(rnd() & 15) - 8, 8, fr, 60, 3, 128);
+        else if (truck == TRUCK_FRONT)
+            part(truckX + 58 + (rnd() & 7), 96, (s16)(rnd() & 7) - 4, 8, fr, 60, 3, 126);
+        else
+            part(truckX - 8, 138 + (rnd() & 7), 12, -6, fr, 20, 2, 156);
         sfx(SFX_POP);
     }
     if (pickT == A_TIP + 46)
     {
         sfx(SFX_CRUNCH);
-        part(x - 20, 106, -12, -6, FR_PUFF, 20, 0, 300);
-        part(x + 4, 106, 12, -6, FR_PUFF, 20, 0, 300);
+        x = truckX + 67;
+        if (truck == TRUCK_REAR)
+            x = truckX + 12;
+        part(x - 12, 106, -12, -6, FR_PUFF, 20, 0, 300);
+        part(x + 12, 106, 12, -6, FR_PUFF, 20, 0, 300);
     }
     if (pickT == A_DOWN)
     {
@@ -661,20 +790,6 @@ static void pickUpdate(void)
 }
 
 /* --------------------------------------------------------------- dump */
-static void setBox(void)
-{
-    u16 f;
-    f = tip >> 5;
-    if (f > 4)
-        f = 4;
-    if (f != boxFrame)
-    {
-        boxFrame = f;
-        boxOffset = f << 12;
-        boxPend = 1;
-    }
-}
-
 static void tipUpdate(void)
 {
     if (truckX < TRUCK_MAX)
@@ -706,18 +821,9 @@ static void tipUpdate(void)
     }
     if (tip >= TIP_MAX && pileH >= pileMax)
     {
-        state = ST_PARTY;
-        partyT = 0;
-        rounds++;
-        stars = 3;
-        if (knocks)
-            stars--;
-        if (knocks > 3)
-            stars--;
-        tune = 99;
-        musicParty();
-        sfx(SFX_YAY);
-        starBurst(truckX + 56, 110);
+        state = ST_FADE;
+        fadeTo = ST_FLOOR;
+        sfx(SFX_DING);
     }
 }
 
@@ -789,6 +895,202 @@ static void fadeUpdate(void)
     gameReset(fadeTo);
 }
 
+/* ------------------------------------------------------ tipping floor */
+static void at(s16 x, s16 y, u16 fr)
+{
+    sprX = x;
+    sprY = y;
+    sprDraw(fr);
+}
+
+static void drawParticles(void)
+{
+    u16 i;
+    for (i = 0; i < NPART; i++)
+    {
+        if (pLife[i])
+            at((s16)(pX[i] >> 4) - camX, pY[i] >> 4, pFr[i]);
+    }
+}
+
+static void floorUpdate(void)
+{
+    u16 i, busy, load;
+    s16 b, old, vy;
+    floorT++;
+    floorQuiet++;
+    if (held & (KEY_LEFT | KEY_UP | KEY_DOWN))
+        floorQuiet = 0;
+    if (floorEnd)
+    {
+        floorEnd++;
+        if (floorEnd > 50)
+        {
+            state = ST_FADE;
+            fadeTo = ST_PARTY;
+        }
+        return;
+    }
+    busy = 0;
+    if (held & (KEY_RIGHT | BTN_MAIN))
+    {
+        busy = 1;
+        if (ldV < 28)
+            ldV += 2;
+    }
+    else if (held & KEY_LEFT)
+    {
+        busy = 1;
+        if (ldV > -24)
+            ldV -= 2;
+        if (beepT == 0 && ldX > 0)
+        {
+            sfx(SFX_BEEP);
+            beepT = 34;
+        }
+    }
+    else if (ldV > 0)
+        ldV -= 2;
+    else if (ldV < 0)
+        ldV += 2;
+    vy = 0;
+    if (held & KEY_UP)
+        vy = -1;
+    else if (held & KEY_DOWN)
+        vy = 1;
+    if (vy)
+    {
+        busy = 1;
+        if (frame & 1)
+            vy += vy;
+        ldY += vy;
+        if (ldY < 96)
+            ldY = 96;
+        if (ldY > 166)
+            ldY = 166;
+    }
+    if (busy)
+        idle = 0;
+    else if (idle < IDLE_HINT)
+        idle++;
+    if (ldV > 6 && chugT == 0)
+    {
+        sfx(SFX_CHUG);
+        chugT = 18;
+    }
+    old = ldX;
+    ldSub += ldV;
+    while (ldSub >= 16)
+    {
+        ldSub -= 16;
+        ldX++;
+    }
+    while (ldSub < 0)
+    {
+        ldSub += 16;
+        ldX--;
+    }
+    if (ldX < 0)
+    {
+        ldX = 0;
+        ldV = 0;
+    }
+    if (ldX > PIT_EDGE - 52)
+    {
+        ldX = PIT_EDGE - 52;
+        ldV = 0;
+    }
+    rollWheels(ldX - old);
+
+    b = ldX + 50;       /* just in front of the bucket */
+    load = 0;
+    for (i = 0; i < NTRASH; i++)
+    {
+        if (trOn[i] == 0)
+            continue;
+        if (trOn[i] > 1)
+        {   /* over the edge */
+            trOn[i]++;
+            trX[i]++;
+            trY[i] += trOn[i] >> 2;
+            if (trOn[i] > 20)
+            {
+                trOn[i] = 0;
+                trLeft--;
+                if (trLeft == 0)
+                {
+                    sfx(SFX_YAY);
+                    floorEnd = 1;
+                }
+            }
+            continue;
+        }
+        vy = trY[i] - ldY;
+        if (trX[i] <= b && trX[i] > ldX + 26 && vy > 18 && vy < 46 && load < 4)
+        {
+            trX[i] = b;
+            load++;     /* four at most: sprites per line */
+        }
+        if (trX[i] >= PIT_EDGE - 4)
+        {
+            trOn[i] = 2;
+            floorQuiet = 0;
+            sfx(SFX_DING);
+            part(trX[i] + 4, trY[i] - 6, 6, -20, FR_STAR_S, 24, 2, 300);
+        }
+    }
+    /* Nobody has to play: Start skips it, and it ends by itself. */
+    if ((down & KEY_START) || floorQuiet > 900 || floorT > 5400)
+    {
+        state = ST_FADE;
+        fadeTo = ST_PARTY;
+    }
+}
+
+static void drawTrash(u16 front)
+{
+    u16 i, n;
+    s16 x;
+    n = 0;
+    for (i = 0; i < NTRASH; i++)
+    {
+        if (trOn[i] == 0 || (trY[i] > ldY + 31) != front)
+            continue;
+        x = trX[i];
+        if (trOn[i] == 1 && x == ldX + 50)
+        {   /* they bunch up in the bucket; three are enough to see (sprites per line) */
+            n++;
+            if (n > 3)
+                continue;
+            x += (i & 3) << 1;
+        }
+        at(x, trY[i], FR_HEAP0 + i % 3);
+    }
+}
+
+static void drawFloor(void)
+{
+    u16 i;
+    if (floorT < 200 || idle >= IDLE_HINT - 120)
+    {   /* show where to push */
+        for (i = 0; i < NTRASH; i++)
+        {
+            if (trOn[i] == 1)
+            {
+                at(trX[i] - 34 + ((frame >> 3) & 3), trY[i] - 8, FR_ARROW);
+                break;
+            }
+        }
+    }
+    drawParticles();
+    drawTrash(1);
+    at(ldX + 4, ldY + 29, FR_HUB0 + (hubPh & 3));
+    at(ldX + 29, ldY + 29, FR_HUB0 + (hubPh & 3));
+    at(ldX, ldY, FR_LOADER);
+    drawTrash(0);
+    at(8, 82, (floorEnd && (frame & 8)) ? FR_HELP3 : FR_HELP0);
+}
+
 /* --------------------------------------------------------------- menu */
 static void menuUpdate(void)
 {
@@ -800,7 +1102,7 @@ static void menuUpdate(void)
         fadeTo = ST_DRIVE;
         return;
     }
-    if ((down & KEY_DOWN) && menuRow < 2)
+    if ((down & KEY_DOWN) && menuRow < 3)
     {
         menuRow++;
         sfx(SFX_POP);
@@ -828,6 +1130,15 @@ static void menuUpdate(void)
         fadeTo = ST_MENU;
     }
     else if (menuRow == 1)
+    {
+        d += truck;
+        if (d < 0 || d > TRUCK_REAR)
+            return;
+        truck = d;
+        state = ST_FADE;    /* its pictures load with the screen off */
+        fadeTo = ST_MENU;
+    }
+    else if (menuRow == 2)
     {
         d += color;
         if (d < 0)
@@ -866,7 +1177,7 @@ static void carUpdate(void)
     if (state == ST_PICK || state == ST_KNOCK)
         nx -= 2;
     carWait = 0;
-    if ((state == ST_PICK || state == ST_KNOCK) && carX >= truckX + 134 && nx < truckX + 138)
+    if ((state == ST_PICK || state == ST_KNOCK) && carX >= truckX + stopTab[truck] && nx < truckX + stopTab[truck] + 4)
     {
         carWait = 1;    /* be polite: wait for the garbage truck */
         return;
@@ -927,6 +1238,8 @@ void gameUpdate(void)
         tipUpdate();
     else if (state == ST_PARTY)
         partyUpdate();
+    else if (state == ST_FLOOR)
+        floorUpdate();
     else
         fadeUpdate();
     carUpdate();
@@ -936,13 +1249,6 @@ void gameUpdate(void)
 }
 
 /* ------------------------------------------------------------ drawing */
-static void at(s16 x, s16 y, u16 fr)
-{
-    sprX = x;
-    sprY = y;
-    sprDraw(fr);
-}
-
 static void drawButton(s16 x, s16 y)
 {
     at(x, y, (frame & 16) ? FR_BTN1 : FR_BTN0);
@@ -987,11 +1293,138 @@ static void drawKnock(s16 x, s16 tx)
         else
             at(x, BIN_Y - ((K_END - knockT) >> 1), FR_BIN);
     }
-    if (cl >= CLAW_HOME)
+    if (truck == TRUCK_SIDE && cl >= CLAW_HOME)
     {
-        at(tx + HOPPER - 16, cl, FR_CLAW);
-        drawMast(tx + HOPPER - 8, cl);
+        at(tx + reachX - 16, cl, FR_CLAW);
+        drawMast(tx + reachX - 8, cl);
     }
+}
+
+/* Front loader: the dumpster rides on the arm. */
+static void drawLoad(s16 tx)
+{
+    u16 k, f;
+    s16 x, y;
+    k = (pickT >= A_DOWN) ? 0 : liftStep();
+    x = tx + liftX[k];
+    y = TRUCK_Y + liftY[k];
+    f = FR_BIN;
+    if (k > 8)
+        f = FR_BIN_T3;
+    else if (k > 6)
+        f = FR_BIN_T2;
+    else if (k > 3)
+        f = FR_BIN_T1;
+    if (pickT >= A_TIP + 12 && pickT < A_HOLD && (pickT & 4))
+        y++;
+    if (k == 0 && pickT < A_TIP)    /* the bag drops in as it lifts */
+        at(x + 8, y - 9, FR_TRASH0);
+    at(x, y, f);
+}
+
+/* Rear loader: how far the helper has carried the bin, 0 to 40. */
+static u16 carry(void)
+{
+    if (pickT < A_REACH)
+        return 0;
+    if (pickT < A_UP)
+        return pickT - A_REACH;
+    if (pickT < A_UNTIP)
+        return 40;
+    if (pickT < A_DOWN)
+        return A_DOWN - pickT + 4;
+    return 0;
+}
+
+static void drawRearBin(s16 x)
+{
+    u16 c, t;
+    s16 y;
+    t = pickT;
+    c = carry();
+    x += (c >> 2) + (c >> 3);
+    y = BIN_Y - c;
+    if (t >= A_TIP + 12 && t < A_HOLD && (t & 4))
+        y++;
+    if (t >= A_UP + 6 && t < A_HOLD + 6)
+        at(x, y, FR_BIN_T2_L);
+    else if (t >= A_UP && t < A_UNTIP)
+        at(x, y, FR_BIN_T1_L);
+    else
+    {
+        if (t < A_UP)
+            at(x + 8, y - 9, FR_TRASH0);
+        at(x, y, FR_BIN);
+    }
+}
+
+#define STEP_X -13      /* the helper's place on the back step */
+#define STEP_Y 140
+
+static void drawHelper(s16 tx)
+{
+    s16 x, y, gx;
+    u16 t, c, f;
+    x = tx + STEP_X;
+    y = STEP_Y;
+    f = FR_HELP0;
+    if (state == ST_TIP || state == ST_PARTY || (state == ST_FADE && truckX >= TRUCK_MAX))
+    {   /* well clear of the tipping box */
+        if (truckX >= TRUCK_MAX)
+        {
+            x = tx + 132;
+            y = 139;    /* feet above the wheels' lines (sprites per line) */
+            if (state == ST_PARTY && (frame & 8))
+                f = FR_HELP3;
+        }
+    }
+    else if (state == ST_PICK && pickT)
+    {
+        t = pickT;
+        gx = tx - 54;
+        if (t < A_REACH || t >= A_DOWN)
+        {
+            c = t;
+            if (t >= A_DOWN)
+                c = (t < A_END - A_REACH) ? A_REACH : A_END - t;
+            /* c: 0 on the step, 24 behind the bin */
+            x = x - c - (c >> 1) - (c >> 2);
+            y = STEP_Y + c + (c >> 2);
+            f = FR_HELP1 + ((t >> 2) & 1) + ((t >> 2) & 1);     /* HELP1 or HELP2 */
+            if (t < A_REACH)
+                f++;            /* mirrored: walking left */
+        }
+        else
+        {
+            c = carry();
+            x = gx + (c >> 1) + (c >> 3);
+            y = 170 - (c >> 2);
+            f = (c > 8) ? FR_HELP3 : FR_HELP1;
+        }
+    }
+    else if (state == ST_KNOCK)
+    {
+        gx = binX[nearBin] - camX - 8;
+        gx += knockRight ? -22 : 22;    /* shoves it from the near side */
+        c = knockT;
+        if (c > K_END - 20)
+            c = K_END - c;
+        if (c >= 20)
+        {
+            x = gx;
+            y = 170;
+            f = (knockT < K_HIT + 8) ? FR_HELP1 : FR_HELP3;     /* oh no! */
+            if (!knockRight)
+                f++;
+        }
+        else
+        {
+            x += ((gx - x) * (s16)c) / 20;
+            y += c + (c >> 1);
+            f = FR_HELP1 + ((c >> 2) & 1) + ((c >> 2) & 1);
+        }
+    }
+    at(x, y, f);
 }
 
 static void drawBins(s16 tx)
@@ -1011,6 +1444,16 @@ static void drawBins(s16 tx)
         if (state == ST_PICK && i == nearBin)
         {
             t = pickT;
+            if (truck == TRUCK_FRONT)
+            {
+                drawLoad(tx);
+                continue;
+            }
+            if (truck == TRUCK_REAR)
+            {
+                drawRearBin(x);
+                continue;
+            }
             y = BIN_Y;
             cl = BIN_Y + 10;
             if (t < A_REACH)
@@ -1054,7 +1497,7 @@ static void drawBins(s16 tx)
             if (lined)
                 drawButton(x + 32, BIN_Y + 6);
             else    /* which way to creep */
-                at(x + 32 + ((frame >> 3) & 3), BIN_Y + 6, (binX[i] - truckX - HOPPER > 0) ? FR_ARROW : FR_ARROW_L);
+                at(x + 32 + ((frame >> 3) & 3), BIN_Y + 6, (binX[i] - truckX - reachX > 0) ? FR_ARROW : FR_ARROW_L);
             y = BIN_Y;
             if (frame & 8)
                 y--;
@@ -1082,16 +1525,6 @@ static void drawHud(void)
         x += 24;
     }
     sprAttr = 0;
-}
-
-static void drawParticles(void)
-{
-    u16 i;
-    for (i = 0; i < NPART; i++)
-    {
-        if (pLife[i])
-            at((s16)(pX[i] >> 4) - camX, pY[i] >> 4, pFr[i]);
-    }
 }
 
 static void drawKids(void)
@@ -1125,9 +1558,9 @@ static void drawFrame(s16 x, s16 y, s16 w)
     sprAttr = 0x4000;
     at(x + w - 16, y, FR_CORNER);
     sprAttr = 0x8000;
-    at(x, y + 16, FR_CORNER);
+    at(x, y + 12, FR_CORNER);
     sprAttr = 0xC000;
-    at(x + w - 16, y + 16, FR_CORNER);
+    at(x + w - 16, y + 12, FR_CORNER);
     sprAttr = 0;
 }
 
@@ -1139,9 +1572,12 @@ static void drawMenu(void)
         y = MENU_Y1;
     else if (menuRow == 2)
         y = MENU_Y2;
+    else if (menuRow == 3)
+        y = MENU_Y3;
     at(8 + ((frame >> 3) & 3), y, FR_ARROW);
-    drawFrame(MENU_X + (street << 5) + (street << 3), MENU_Y0, 32);
-    drawFrame(MENU_X - 4 + (diff << 6), MENU_Y2, 56);
+    drawFrame(MENU_X + (street << 5) + (street << 3), MENU_Y0 + 2, 32);
+    drawFrame(MENU_X - 6 + (truck << 6), MENU_Y1 + 2, 62);
+    drawFrame(MENU_X - 6 + (diff << 6), MENU_Y3 + 2, 60);
     drawButton(112, 192);
 }
 
@@ -1161,6 +1597,12 @@ void gameDraw(void)
 {
     s16 tx, hop, d;
     u16 roomy;
+    if (state == ST_FLOOR || (state == ST_FADE && frmBase == 3 * NFRAMES))
+    {
+        sprAttr = 0;
+        drawFloor();
+        return;
+    }
     tx = truckX - camX;
     d = carX - truckX;
     roomy = (!carOn || (state != ST_PICK && state != ST_KNOCK && (d < -64 || d > 136)));
@@ -1192,13 +1634,17 @@ void gameDraw(void)
         at(tx + 107, TRUCK_Y + 31, FR_GLOW);
 
     drawBins(tx);
+    if (truck == TRUCK_REAR)
+        drawHelper(tx);
 
     hop = TRUCK_Y;
     if (state == ST_PARTY && tip <= 0 && (partyT & 16))
         hop -= 2;
     at(tx + 16, hop + 44, FR_HUB0 + (hubPh & 3));
     at(tx + 95, hop + 44, FR_HUB0 + (hubPh & 3));
-    at(tx, hop, FR_CAB);
+    if (truck == TRUCK_FRONT)
+        at(tx, hop, FR_ARM0 + boxFrame);
+    at(tx, hop, (boxFrame >= POSE_LIFT) ? FR_CAB_UP : FR_CAB);
     at(tx, hop, FR_BOX0 + boxFrame);
 
     if (pileH)

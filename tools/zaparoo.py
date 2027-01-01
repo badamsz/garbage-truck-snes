@@ -111,7 +111,7 @@ def shots():
         return g.image().convert("RGB").resize((256 * 4, 224 * 4), 0)
     def doc(name):
         g.image().convert("RGB").resize((512, 448), 0).save(os.path.join(DOCS, name + ".png"), optimize=True)
-    def menu(street, color, stars):
+    def menu(street, color, stars, truck=T.SIDE):
         """From a round or the title: choose, and stop on the menu."""
         if g.state == T.TITLE:
             g.to_menu()
@@ -119,8 +119,13 @@ def shots():
             g.until(lambda: g.state == T.DRIVE)
             g.run(100, "START")
             g.until(lambda: g.state == T.MENU and g.u16("bright") == 15)
-        g.tap("UP"); g.tap("UP")
+        for _ in range(3):
+            g.tap("UP")
         g.pick_street(street)
+        g.tap("DOWN")
+        while g.u16("truck") != truck:
+            g.tap("RIGHT" if g.u16("truck") < truck else "LEFT")
+            g.until(lambda: g.state == T.MENU and g.u16("bright") == 15)
         g.tap("DOWN")
         while g.u16("color") != color:
             g.tap("RIGHT")
@@ -138,15 +143,27 @@ def shots():
     g.go(); g.go_to_bin()
     g.tap("A"); g.until(lambda: g.u16("knockT") > 50)
     doc("winter-knock")
+    menu(T.SPRING, 4, 1, T.REAR)
+    g.go(); g.go_to_bin(); g.tap("A"); g.until(lambda: g.u16("pickT") > 90)
+    doc("rear-loader")
+    menu(T.SUMMER, 2, 1, T.FRONT)
+    g.go(); g.go_to_bin(); g.tap("A"); g.until(lambda: g.u16("pickT") > 50)
+    doc("front-loader")
     menu(T.NIGHT, 3, 1)
     g.go(); g.run(110, "RIGHT")
     doc("night")
     menu(T.SUMMER, 4, 1)
-    g.go(); g.go_to_dump()
-    g.until(lambda: g.state == T.PARTY, "B"); g.run(125)
+    g.go()
+    for _ in range(4):
+        g.collect()
+    g.go_to_dump()
+    g.until(lambda: g.state == T.FLOOR, "B")
+    g.until(lambda: g.s16("ldX") > 60, "RIGHT")
+    doc("tipping-floor")
+    g.tap("START"); g.until(lambda: g.state == T.PARTY); g.run(125)
     doc("party")
     g.run(80); g.tap("START", hold=4); g.until(lambda: g.state == T.MENU and g.u16("bright") == 15)
-    g.tap("UP"); g.tap("UP"); g.pick_street(T.FALL); g.tap("DOWN")
+    g.tap("UP"); g.tap("UP"); g.tap("UP"); g.pick_street(T.FALL); g.tap("DOWN"); g.tap("DOWN")
     while g.u16("color"):
         g.tap("RIGHT")
     g.go()
@@ -173,7 +190,7 @@ def main():
         f.write(f"""  <game>
     <path>./{NAME}.sfc</path>
     <name>{NAME}</name>
-    <desc>Drive the garbage truck down the street, empty every bin and tip out the load at the recycling centre. Then it's party time! Five streets to clean up: spring rain, summer sun, autumn wind, winter snow and the city at night. Pick your truck's color and one, two or three stars of challenge. There is nothing to read and no way to lose.</desc>
+    <desc>Drive the garbage truck down the street, empty every bin and tip out the load at the recycling centre. Then it's party time! Three trucks: a side loader with a grabber, a front loader that lifts dumpsters over the cab, and a rear loader with a helper on the back. Push the trash into the pit with the wheel loader, too. Five streets to clean up: spring rain, summer sun, autumn wind, winter snow and the city at night. Pick your truck's color and one, two or three stars of challenge. There is nothing to read and no way to lose.</desc>
     <image>./media/screenshot/{NAME}.png</image>
     <boxart2d>./media/boxart/{NAME}.png</boxart2d>
     <screenshot>./media/screenshot/{NAME}.png</screenshot>

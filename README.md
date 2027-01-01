@@ -12,9 +12,9 @@ lose, and there is nothing to read.
 |---|---|
 | ![Title screen](docs/img/title.png) | ![Picture menu: street, truck color, stars](docs/img/menu.png) |
 | ![Spring rain](docs/img/spring.png) | ![Emptying a bin in the fall wind](docs/img/fall.png) |
+| ![Front loader lifting a dumpster](docs/img/front-loader.png) | ![Rear loader and its helper](docs/img/rear-loader.png) |
 | ![Winter: the can got knocked over](docs/img/winter-knock.png) | ![Night in the city](docs/img/night.png) |
-
-<p align="center"><img src="docs/img/party.png" width="512" alt="The party at the recycling centre, with three stars"></p>
+| ![Pushing trash into the pit](docs/img/tipping-floor.png) | ![The party, with three stars](docs/img/party.png) |
 
 ## Playing
 
@@ -32,6 +32,7 @@ row and Left and Right change it:
 
 - **Street:** spring, summer, fall, winter or night. The next one comes up by
   itself after each party.
+- **Truck:** side loader, front loader or rear loader.
 - **Paint pot:** six truck colors.
 - **Stars:** how hard it is.
 
@@ -41,6 +42,18 @@ row and Left and Right change it:
 | Truck slows beside bins | yes | a little | no |
 | Holding the button | works | press each time | press each time |
 | Weather | gentle | stronger | strongest |
+
+**The trucks** each stop in a different place:
+
+- **Side loader:** the grabber behind the cab takes bins beside the truck.
+- **Front loader:** stop just behind a dumpster. The forks lift it over the cab.
+- **Rear loader:** pull past the bin. The helper hops off the back step, empties
+  it and climbs back on.
+
+**Tipping floor:** after the dump, push the heaps into the pit with the wheel
+loader. Right or any big button pushes, Left backs up, Up and Down change lane.
+It's optional: Start skips to the party, which also comes by itself after 15
+quiet seconds. It doesn't affect the stars.
 
 **Weather:** rain makes the road slippery, snow more so (and slower to pull away
 on), and fall gusts push the truck along or hold it back.
@@ -67,7 +80,7 @@ listed twice.
 
 ## On a cartridge
 
-512 KB (4 Mbit) LoROM, SlowROM, NTSC, no save RAM, no add-on chip. The file has
+1 MB (8 Mbit) LoROM, SlowROM, NTSC, no save RAM, no add-on chip. The file has
 no copier header. It has not been tried on a cartridge yet, so try it on a flash
 cartridge before burning a chip.
 

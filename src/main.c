@@ -4,8 +4,6 @@ static void videoInit(void)
 {
     setScreenOff();
     dmaClearVram();
-    dmaCopyVram(&obj_pic, VR_OBJ, 16384);
-    dmaCopyVram(&box_pic, VR_OBJ, 4096);
     dmaCopyCGram(&obj_pal, 128, 256);
 
     setMode(BG_MODE1, BG3_MODE1_PRIORITY_HIGH);

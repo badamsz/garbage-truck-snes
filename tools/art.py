@@ -98,30 +98,58 @@ def draw_hub(a):
 BOX_OX, BOX_OY = 16, 64  # room around the box for tipping
 
 
-def draw_box(deg):
+SIDE, FRONT, REAR, FLOOR = range(4)                # FLOOR: the tipping-floor scene
+TRUCK_KINDS = ("side", "front", "rear", "floor")
+
+
+def draw_box(deg, kind=SIDE):
     """Garbage box. Returns an image whose origin is (-BOX_OX, -BOX_OY) from the truck's."""
     c = Cv(128, 128)
     t = rot(6, 46, -deg)
     c.tf = lambda x, y: (lambda p: (p[0] + BOX_OX, p[1] + BOX_OY))(t(x, y))
-    body = [(8, 5), (58, 5), (64, 13), (86, 13), (86, 46), (6, 46), (5, 16)]
-    c.poly(body, T["main"])
-    c.poly([(8, 5), (58, 5), (61, 9), (7, 9)], T["light"])
-    c.rect(64, 13, 86, 17, T["dark2"])               # hopper opening
-    c.rect(62, 13, 65, 24, T["light"])
-    c.poly([(5, 39), (86, 39), (86, 46), (6, 46)], T["dark"])
-    for x in (20, 62):                               # ribs
+    if kind == SIDE:
+        c.poly([(8, 5), (58, 5), (64, 13), (86, 13), (86, 46), (6, 46), (5, 16)], T["main"])
+        c.poly([(8, 5), (58, 5), (61, 9), (7, 9)], T["light"])
+        c.rect(64, 13, 86, 17, T["dark2"])           # hopper opening
+        c.rect(62, 13, 65, 24, T["light"])
+        c.rect(65, 17, 86, 19, T["light"])
+        ribs, bx = (20, 62), 41
+    elif kind == FRONT:
+        c.poly([(8, 3), (50, 3), (56, 12), (80, 12), (84, 8), (87, 8), (87, 46), (6, 46), (5, 14)], T["main"])
+        c.poly([(8, 3), (50, 3), (53, 7), (7, 7)], T["light"])
+        c.poly([(56, 12), (80, 12), (78, 18), (58, 18)], T["dark2"])   # wide open top
+        c.rect(83, 8, 87, 46, T["light"])
+        c.rect(57, 18, 83, 20, T["light"])
+        ribs, bx = (16, 52), 35
+    else:
+        c.poly([(20, 2), (80, 2), (87, 9), (87, 46), (8, 46), (8, 22)], T["main"])
+        c.poly([(20, 2), (80, 2), (84, 6), (17, 6)], T["light"])
+        ribs, bx = (30, 76), 54
+    c.poly([(5 if kind != REAR else 8, 39), (87 if kind != SIDE else 86, 39), (87 if kind != SIDE else 86, 46), (6 if kind != REAR else 8, 46)], T["dark"])
+    for x in ribs:
         c.rect(x, 9, x + 2, 39, T["dark"])
-    c.rect(65, 17, 86, 19, T["light"])
-    c.ell(41, 24, 12.5, 12.5, WHITE)                 # badge: smiling bin-day star
-    c.star(41, 25, 11, T["amber"], inner=.55)
-    c.rect(38, 22, 39.6, 25, INK)
-    c.rect(42.6, 22, 44.2, 25, INK)
-    c.poly([(37.5, 27), (44.7, 27), (43, 30), (39.2, 30)], T["red"])
+    c.ell(bx, 24, 12.5, 12.5, WHITE)                 # badge: smiling bin-day star
+    c.star(bx, 25, 11, T["amber"], inner=.55)
+    c.rect(bx - 3, 22, bx - 1.4, 25, INK)
+    c.rect(bx + 1.6, 22, bx + 3.2, 25, INK)
+    c.poly([(bx - 3.5, 27), (bx + 3.7, 27), (bx + 2, 30), (bx - 1.8, 30)], T["red"])
+    px, py = (7, 9) if kind != REAR else (20, 4)     # tailgate hinge
     if deg:
-        c.poly([(5, 16), (10, 12), (12, 46), (6, 46)], INK)   # open back
-        hinge = t(7, 9)
+        if kind == REAR:
+            c.poly([(20, 4), (25, 6), (20, 46), (8, 46), (8, 22)], INK)
+        else:
+            c.poly([(5, 16), (10, 12), (12, 46), (6, 46)], INK)   # open back
+        hinge = t(px, py)
         h = rot(hinge[0], hinge[1], min(deg, 34) * .9)
-        c.tf = lambda x, y: (lambda p: (p[0] + BOX_OX, p[1] + BOX_OY))(h(x - 7 + hinge[0], y - 9 + hinge[1]))
+        c.tf = lambda x, y: (lambda p: (p[0] + BOX_OX, p[1] + BOX_OY))(h(x - px + hinge[0], y - py + hinge[1]))
+    if kind == REAR:                                 # deep back with an open mouth
+        c.poly([(20, 3), (25, 3), (25, 39), (20, 46), (1, 46), (1, 40), (6, 22)], T["dark"])
+        c.poly([(20, 3), (22, 3), (8, 23), (6, 22)], T["light"])
+        c.poly([(7, 24), (18, 24), (15, 41), (1.5, 41)], INK)
+        c.poly([(9, 26), (15, 26), (13, 31), (7, 31)], T["dark2"])
+        c.rect(1, 41, 17, 46, T["mid"]); c.rect(1, 41, 17, 42.4, T["grey"])
+        c.rect(18, 40, 22, 44, T["red"])
+    elif deg:
         c.rr(3, 8, 10, 46, 3, T["dark"])
         c.rect(4, 14, 6, 40, T["light"])
     else:
@@ -131,6 +159,47 @@ def draw_box(deg):
     a = c.done(INK)
     blit(a, rear_wheel_top(), BOX_OX, BOX_OY)
     return a
+
+
+# Front loader arm: turns about ARM_P; the load sits at LOAD from the truck's corner.
+ARM_OX, ARM_OY = 32, 80
+ARM_P = (84, 38)
+LOAD = (150, 66)
+LIFTS = [12.5 * i for i in range(11)]
+
+
+def draw_arm(deg, rest=False):
+    """Lift arm with forks. Origin is (-ARM_OX, -ARM_OY) from the truck's."""
+    c = Cv(224, 160)
+    t = rot(*ARM_P, -deg)
+    c.tf = lambda x, y: (lambda p: (p[0] + ARM_OX, p[1] + ARM_OY))(t(x, y))
+    px, py = ARM_P
+    c.line(px, py, 132, 36, 5, T["amber"])
+    if rest:                                         # forks folded up in front of the cab
+        c.line(133, 36, 133, 47, 5, T["amber"])
+        c.line(137, 46, 137, 22, 2.6, T["grey"])
+        c.line(133, 45, 137, 45, 3, T["mid"])
+    else:
+        c.line(132, 36, 132, 70, 5, T["amber"])
+        c.line(132, 71, 160, 71, 3, T["grey"])
+    c.line(px + 4, py - 1.4, 130, 34.8, 1, WHITE)
+    c.ell(132, 36, 3.6, 3.6, T["amber"]); c.ell(132, 36, 1.4, 1.4, T["dark2"])
+    c.ell(px, py, 4.4, 4.4, T["mid"]); c.ell(px, py, 1.8, 1.8, WHITE)
+    return c.done(INK)
+
+
+def lift_spot(deg):
+    """Centre of the dumpster, from the truck's corner, with the arm turned."""
+    return rot(*ARM_P, -deg)(*LOAD)
+
+
+def front_cab():
+    """Cab with the resting arm painted on (saves sprites), and what sticks out in front."""
+    arm = draw_arm(0, rest=True)
+    cab = draw_cab()
+    blit(cab, arm, -ARM_OX, -ARM_OY)
+    arm[:, :ARM_OX + 128] = 0
+    return cab, arm
 
 
 # ============================================================ bins and trash
@@ -167,6 +236,34 @@ def draw_bin(deg=0, lid=0, happy=False):
         c.tf = lambda x, y: base(*h(x, y))
     c.rr(5, 4, 27, 8.6, 2, B["light"])
     c.rect(5.5, 7, 26.5, 8.6, B["dark"])
+    return c.done(INK)
+
+
+def draw_dumpster(deg=0, lid=0, happy=False):
+    """Steel dumpster with a face, 32x32."""
+    c = Cv(32, 32)
+    c.tf = rot(16, 17, deg)
+    c.poly([(2, 9), (30, 9), (30, 20), (27, 28.5), (5, 28.5), (2, 20)], B["main"])
+    c.poly([(2, 9), (5, 9), (5, 20), (7, 28.5), (5, 28.5), (2, 20)], B["light"])
+    c.poly([(27, 9), (30, 9), (30, 20), (27, 28.5), (25, 28.5), (27, 20)], B["dark"])
+    for x in (1, 25.5):                                # fork pockets
+        c.rect(x, 21, x + 5.5, 25, B["gold"]); c.rect(x, 21, x + 5.5, 22.4, B["yellow"])
+    c.ell(8, 29, 2.3, 2.3, B["deep"]); c.ell(24, 29, 2.3, 2.3, B["deep"])
+    for x in (11.6, 19.6):
+        c.rr(x - 1.8, 11.6, x + 2, 17, 1.5, WHITE)
+        c.rect(x - .2, 13, x + 1.7, 16.2, INK)
+    if happy:
+        c.poly([(11, 19), (21.4, 19), (19, 24), (13.4, 24)], INK)
+        c.rect(13.6, 22.2, 19, 24, B["red"])
+    else:
+        c.rect(12.6, 20.4, 20, 21.8, INK)
+        c.rect(11.4, 19, 13, 20.8, INK); c.rect(19.6, 19, 21.2, 20.8, INK)
+    base = c.tf
+    if lid:
+        h = rot(3, 9, lid)
+        c.tf = lambda x, y: base(*h(x, y))
+    c.rr(1, 5, 31, 9.6, 2, B["deep"])
+    c.rect(2, 5.6, 30, 7, B["steel"])
     return c.done(INK)
 
 
@@ -221,6 +318,20 @@ def draw_trash(i):
         c.rect(4, 5.5, 12, 11.5, B["red"])
         c.ell(8, 8.5, 2, 2, WHITE)
     return c.done(INK)
+
+
+def draw_heap(i):
+    """Heap of trash to push around the tipping floor, 32x16."""
+    c = Cv(32, 24)
+    c.ell(16, 25, 14.5, 15, B[("brown", "dark", "deep")[i]])
+    for x, y, q, col in (((9, 17, 5.5, "deep"), (22, 18, 5, "dark"), (16, 14, 4.5, "green")), ((8, 18, 5, "brown"), (23, 17, 5.5, "deep"), (15, 14, 4.5, "pink")),
+                         ((8, 18, 5, "dark"), (24, 18, 5, "brown"), (16, 14, 4.5, "gold")))[i]:
+        c.ell(x, y, q, q * .85, B[col]); c.ell(x - q * .35, y - q * .35, q * .3, q * .25, B["light"])
+    a = c.done(INK)
+    t = draw_trash((1, 2, 4)[i])
+    blit(a, t[:, ::-1] if i == 1 else t, 14 if i else 4, 8)
+    a[23:] = a[22:23]
+    return a[8:24]
 
 
 def draw_pile():
@@ -356,7 +467,32 @@ PAL_GREY = [None] + [rgb(c) for c in (INK, "#e0e0e8", "#a8a8b8", "#c8c8d4", "#80
                                     "#909090", "#707070", "#888888", "#989898", "#b0b0b0")]
 
 K = dict(skin="#f0b888", hair="#784020", shirt="#f8d030", pants="#4060d0", shoe="#e84038", dark="#c08860", mouth="#c03040")
-PAL_KID = [None] + [rgb(c) for c in (INK, WHITE, *K.values())]
+PAL_KID = [None] + [rgb(c) for c in (INK, WHITE, *K.values(), "#f87820", "#f8f840", "#283868")]
+
+
+def draw_helper(pose):
+    """Pickup person, 16x32, facing right. 0 riding or standing, 1 and 2 walking, 3 arms up."""
+    vest, strip, trousers = "#f87820", "#f8f840", "#283868"
+    c = Cv(16, 32)
+    legs = ((6.4, 6.4, 9.6, 9.6), (6.6, 3.8, 9.4, 12), (8.4, 9.2, 7.6, 6.6), (6.4, 5.4, 9.6, 10.6))[pose]
+    for a, b in (legs[:2], legs[2:]):
+        c.line(a, 21, b, 28, 3, trousers)
+        c.rr(b - 1.8, 27.4, b + 2.8, 30.6, 1, INK)
+    c.rr(4, 13.6, 12, 22.6, 2, vest)
+    c.rect(4, 18, 12, 19.6, strip); c.rect(7.2, 13.8, 8.8, 18, strip)
+    if pose == 3:
+        c.line(5, 15, 3, 7, 2.4, K["skin"]); c.line(11, 15, 13.6, 7, 2.4, K["skin"])
+    elif pose == 0:
+        c.line(10, 15.4, 14, 13, 2.4, K["skin"])       # holding the rail
+    else:
+        d = 1 if pose == 1 else -1
+        c.line(8, 15.4, 8 + 4.6 * d, 20, 2.4, K["skin"])
+    c.ell(8, 9, 4.6, 4.8, K["skin"])
+    c.ell(8, 6.6, 5, 4, strip, 180, 360)               # cap
+    c.rect(3, 5.4, 15, 7, vest)
+    c.rect(9.6, 8.4, 11, 10.6, INK)
+    c.rect(8.6, 11.6, 11.6, 12.6, K["mouth"])
+    return c.done(INK)
 
 
 def draw_kid(wave):
@@ -739,6 +875,70 @@ def build_sky(season):
     return a
 
 
+# ============================================================ tipping floor
+PIT_EDGE = 216      # trash pushed past here drops into the pit
+
+
+def build_hall():
+    """Inside the recycling centre: one screen. Windows show the sky layer."""
+    c = Cv(512, 224)
+    wall, wallD, wallL, steel = "#88a8b8", "#607888", "#b0c8d0", "#485868"
+    c.rect(0, 0, 512, 112, wall)
+    for x in range(0, 512, 32):
+        c.rect(x, 24, x + 2, 104, wallD)
+    c.rect(0, 0, 512, 20, steel)                       # roof beams
+    c.rect(0, 16, 512, 20, "#303848"); c.rect(0, 20, 512, 23, wallL)
+    for x in range(0, 512, 32):
+        c.line(x, 2, x + 16, 15, 2.4, wallL); c.line(x + 16, 15, x + 32, 2, 2.4, wallL)
+    c.rect(0, 92, 512, 112, wallD); c.rect(0, 90, 512, 93, wallL)
+    c.ell(128, 60, 24, 24, WHITE); c.ell(128, 60, 22, 22, "#388830")   # sign
+    for k in range(3):
+        c.tf = rot(128, 60, k * 120)
+        c.rect(118, 44, 132, 50, WHITE); c.poly([(131, 40), (140, 47), (131, 54)], WHITE)
+    c.tf = None
+    c.rect(0, 112, 512, 224, "#b8b0a8")                # floor
+    for y in (136, 168, 200):
+        c.rect(0, y, 512, y + 1, "#a09890")
+    for x in range(0, 512, 64):
+        for y0, y1, o in ((112, 136, 0), (136, 168, 32), (168, 200, 0), (200, 224, 32)):
+            c.rect(x + o, y0, x + o + 1, y1, "#a09890")
+    c.rect(0, 112, 512, 115, "#807870")
+    c.rect(PIT_EDGE, 112, 512, 224, "#181830")         # pit
+    c.rect(PIT_EDGE + 8, 112, 512, 224, "#282840")
+    for y in range(104, 232, 16):                      # warning stripes along its edge
+        c.poly([(PIT_EDGE - 8, y), (PIT_EDGE, y - 8), (PIT_EDGE, y), (PIT_EDGE - 8, y + 8)], "#f8d030")
+        c.poly([(PIT_EDGE - 8, y + 8), (PIT_EDGE, y), (PIT_EDGE, y + 8), (PIT_EDGE - 8, y + 16)], "#282830")
+    a = c.done()
+    for x0 in (24, 168):                               # windows
+        x1 = x0 + 48
+        a[36:80, x0:x1] = (*rgb(steel), 255)
+        a[39:77, x0 + 3:x1 - 3] = 0
+        a[39:77, x0 + 23:x0 + 25] = (*rgb(steel), 255); a[57:59, x0 + 3:x1 - 3] = (*rgb(steel), 255)
+    a[93:112, PIT_EDGE - 8:PIT_EDGE] = (*rgb(wallD), 255)
+    return a
+
+
+def draw_loader():
+    """Wheel loader, 64x48, facing right. Wheel hubs are separate pictures."""
+    c = Cv(64, 48)
+    c.line(36, 28, 54, 37, 5, T["mid"])                # lift arm
+    c.rr(2, 16, 24, 34, 4, T["amber"], "1111")         # engine
+    c.rect(2, 29, 46, 35, T["amber"])
+    c.rect(4, 31, 44, 34, T["dark2"])
+    for x in (6, 10, 14):
+        c.rect(x, 20, x + 2, 27, T["dark2"])
+    c.rect(18, 9, 20.5, 17, T["dark2"])                # exhaust
+    c.rr(22, 3, 42, 30, 3, T["amber"])                 # cab
+    c.rect(24.5, 7, 40, 21, INK); c.rect(25.5, 8, 39, 20, T["glass"])
+    c.ell(32, 15, 4.4, 4.8, T["skin"]); c.rr(27.6, 8.6, 36.6, 12.4, 2, T["main"], "1100"); c.rect(32, 11, 39, 12.6, T["main"])
+    c.rect(34, 14, 35.4, 16.4, INK); c.rect(33, 18, 36, 19, T["red"])
+    c.poly([(50, 24), (53, 24), (53, 40), (63, 42), (63, 46), (49, 46)], T["grey"])   # bucket
+    c.poly([(49, 42), (63, 43.6), (63, 46), (49, 46)], T["mid"])
+    for x in (12, 37):
+        c.ell(x, 37, 10, 10, INK); c.ell(x, 37, 8.6, 8.6, T["dark2"]); c.ell(x, 37, 6.6, 6.6, INK)
+    return c.done(INK)
+
+
 # =================================================================== title
 LETTERS = {  # strokes on a 0..10 x 0..14 grid
     "G": [(9.5, 3, 7.5, 0.5), (7.5, .5, 2.5, .5), (2.5, .5, .5, 3), (.5, 3, .5, 11), (.5, 11, 2.5, 13.5), (2.5, 13.5, 7.5, 13.5), (7.5, 13.5, 9.5, 11.5), (9.5, 11.5, 9.5, 7.5), (9.5, 7.5, 6, 7.5)],
@@ -816,14 +1016,14 @@ def build_weather(kind):
 
 MENU_X = 46     # left edge of the first picture
 MENU_DX = 40
-MENU_Y = (15, 48, 80)
+MENU_Y = (4, 32, 60, 88)
 PAPER = "#383868"
 MPAL = [(PAPER, WHITE, "#f870b0"), (PAPER, "#f8e040", "#f89020"), (PAPER, WHITE, "#78d0f8"), (PAPER, "#f8e040", WHITE)]
 
 
 def build_menu():
     c = Cv(256, 256)
-    c.rect(0, 0, 256, 116, PAPER); c.rect(0, 113, 256, 116, MPAL[1][1])
+    c.rect(0, 0, 256, 120, PAPER); c.rect(0, 117, 256, 120, MPAL[1][1])
     y = MENU_Y[0] + 16
     X = [MENU_X + 16 + MENU_DX * i for i in range(5)]
     for k in range(5):                                 # flower in the rain
@@ -846,13 +1046,28 @@ def build_menu():
     c.tf = None
     c.ell(X[4], y, 11.5, 11.5, "#f8e040"); c.ell(X[4] + 6, y - 4, 9.5, 9.5, PAPER)   # moon and star
     c.star(X[4] + 7, y - 3, 5.5, WHITE)
-    y = MENU_Y[1] + 16                                 # paint pot between two arrows
+    y = MENU_Y[1] + 16                                 # the three trucks, facing right
+    for n in range(3):
+        x = MENU_X + 24 + 64 * n
+        c.rr(x - 20, y - 5, x + 8, y + 7, 2, "#f8e040")
+        c.rr(x + 9, y - 3, x + 20, y + 7, 2, WHITE); c.rect(x + 13, y - 1, x + 18, y + 3, PAPER)
+        for wx in (x - 12, x + 13):
+            c.ell(wx, y + 8, 4, 4, PAPER); c.ell(wx, y + 8, 2.8, 2.8, WHITE)
+        if n == 0:                                     # arm with a bin above
+            c.rect(x + 1, y - 7, x + 4, y + 4, WHITE)
+            c.rect(x - 2, y - 12, x + 7, y - 6, WHITE)
+        elif n == 1:                                   # forks out in front
+            c.line(x + 7, y - 6, x + 25, y - 6, 2, WHITE); c.line(x + 25, y - 6, x + 25, y + 6, 2, WHITE)
+            c.line(x + 24, y + 6, x + 30, y + 6, 2, WHITE)
+        else:                                          # helper on the back
+            c.ell(x - 24, y - 6, 2.6, 2.6, WHITE); c.rect(x - 26, y - 3, x - 22, y + 4, WHITE); c.rect(x - 28, y + 4, x - 19, y + 6, WHITE)
+    y = MENU_Y[2] + 16                                 # paint pot between two arrows
     c.rr(130, y - 6, 154, y + 13, 2, WHITE); c.rect(128, y - 8, 156, y - 4, WHITE)
     c.rect(131, y - 1, 153, y + 7, "#78d0f8")
     c.poly([(134, y - 8), (138, y - 8), (138, y + 3), (134, y + 3)], "#78d0f8")
     c.line(147, y - 7, 160, y - 14, 3, WHITE)
     c.poly([(104, y - 9), (104, y + 9), (92, y)], WHITE); c.poly([(180, y - 9), (180, y + 9), (192, y)], WHITE)
-    y = MENU_Y[2] + 16                                 # one, two, three stars
+    y = MENU_Y[3] + 16                                 # one, two, three stars
     for n in range(3):
         x0 = MENU_X + 24 + 64 * n
         for k in range(n + 1):
@@ -886,15 +1101,105 @@ def truck_pal(n):
 
 
 # ================================================================= convert
+def sprites(kind):
+    """All sprite pictures for one truck: piece lists, sheet, and streamed pictures."""
+    sheet = ObjSheet(reserve_rows=8)  # first 8 rows: streamed garbage box and arm
+    frames = []  # (name, [(dx, dy, attr, size)])
+
+    def spr(name, img, pal, palno, prio=2, ox=0, oy=0, big=True, flip=False):
+        save(name.lower(), img)
+        pcs = sheet.add(to_index(img, pal), big)
+        attr = palno << 9 | prio << 12
+        frames.append((name, [(x + ox, y + oy, t | attr, s) for x, y, t, s in pcs]))
+        if flip:
+            w = img.shape[1]
+            frames.append((name + "_L", [(w - x - (32 if s else 16) + ox, y + oy, (t | attr) ^ 0x4000, s) for x, y, t, s in pcs]))
+
+    none = np.zeros((16, 16, 4), np.uint8)             # for pictures this sheet does not use
+    bin_ = draw_dumpster if kind == FRONT else draw_bin if kind != FLOOR else lambda *a, **k: none
+    cab, fork = front_cab() if kind == FRONT else (draw_cab(), None)
+    spr("CAB", cab if kind != FLOOR else none, PAL_TRUCK, 0, big=kind != FRONT)
+    spr("LOADER", draw_loader() if kind == FLOOR else none, PAL_TRUCK, 0)
+    spr("CAB_UP", draw_cab() if kind != FLOOR else none, PAL_TRUCK, 0, big=kind != FRONT)     # with the arm away from it
+    for i in range(4):
+        spr(f"HUB{i}", draw_hub(i * 30), PAL_TRUCK, 0)
+    spr("BIN", bin_(), PAL_BIN, 1)
+    spr("BIN_WIG", bin_(-9, lid=-14, happy=True), PAL_BIN, 1, flip=True)
+    spr("BIN_T1", bin_(-50, happy=True), PAL_BIN, 1, flip=True)
+    spr("BIN_T2", bin_(-100, lid=-40, happy=True), PAL_BIN, 1, flip=True)
+    spr("BIN_T3", none if kind == REAR else bin_(-125 if kind == FRONT else -150, lid=-75, happy=True), PAL_BIN, 1)
+    spr("CLAW", draw_claw() if kind == SIDE else none, PAL_BIN, 1)
+    spr("MAST", draw_mast() if kind == SIDE else none, PAL_BIN, 1)
+    for i in range(3):
+        spr(f"HEAP{i}", draw_heap(i) if kind == FLOOR else none, PAL_BIN, 1, big=False)
+    for i in range(4):
+        spr(f"HELP{i}", draw_helper(i) if kind in (REAR, FLOOR) else none, PAL_KID, 7, flip=True)
+    for i in range(5):
+        spr(f"TRASH{i}", draw_trash(i), PAL_BIN, 1)
+    spr("PILE", draw_pile(), PAL_BIN, 1, ox=8)
+    car = draw_car()[:, ::-1]  # drives left, in two halves so hidden ones can be skipped
+    spr("CAR_A", car[:, :32], car_pal(*CAR), 2)
+    spr("CAR_B", car[:, 32:], car_pal(*CAR), 2, ox=32)
+    spr("STAR", draw_star(7.4), PAL_FX, 5, prio=3)
+    spr("STAR_S", draw_star(4.6), PAL_FX, 5, prio=3)
+    spr("CONF0", draw_confetti(F["red"], F["cyan"]), PAL_FX, 5, prio=3)
+    spr("CONF1", draw_confetti(F["green"], F["purple"]), PAL_FX, 5, prio=3)
+    spr("CONF2", draw_confetti(F["yellow"], F["pink"]), PAL_FX, 5, prio=3)
+    spr("PUFF", draw_puff(8), PAL_FX, 5)
+    spr("BTN0", draw_button(False), PAL_FX, 5, prio=3)
+    spr("BTN1", draw_button(True), PAL_FX, 5, prio=3)
+    spr("ARROW", draw_arrow(), PAL_FX, 5, prio=3, flip=True)
+    spr("GLOW", draw_glow(15), PAL_FX, 5, prio=3, big=False)
+    spr("CORNER", draw_corner(), PAL_FX, 5, prio=3)
+    spr("NOTE", draw_note(), PAL_FX, 5, prio=3)
+    spr("HUDBIN", draw_hudbin(), PAL_BIN, 0, prio=3)  # palette added at run time
+    for i in range(3):
+        spr(f"KID{i}", draw_kid(i), PAL_KID, 7)
+
+    # Streamed pictures: each has its own 128-tile upload, with a piece list for
+    # the box and one for the lift arm.
+    poses, lists = [], []
+    plan = [(deg, None) for deg in (0, 10, 20, 30, 40)]
+    if kind == FRONT:
+        plan += [(0, a) for a in LIFTS]
+    for n, (deg, lift) in enumerate(plan):
+        sub = ObjSheet()
+        sub.cells[8:] = 1
+        img = draw_box(deg, kind)
+        save(f"box_{TRUCK_KINDS[kind]}{n}", img)
+        ys, xs = np.where(img[:, :, 3] > 0)
+        x0 = xs.min()
+        y0 = ys.max() + 1 - -(-(ys.max() + 1 - ys.min()) // 16) * 16  # pieces end at the bottom edge
+        pcs = sub.add(to_index(img[y0:ys.max() + 1, x0:xs.max() + 1], PAL_TRUCK))
+        box = [(int(x + x0) - BOX_OX, int(y + y0) - BOX_OY, t | 2 << 12, s) for x, y, t, s in pcs]
+        arm = []
+        if kind == FRONT:
+            a = fork if lift is None else draw_arm(lift)
+            save(f"arm{n}", a)
+            # Cut on the grid that needs the fewest pieces.
+            best = min(((sum(a[y:y + 16, x:x + 16, 3].any() for y in range(oy, a.shape[0], 16) for x in range(ox, a.shape[1], 16)), ox, oy)
+                        for ox in range(16) for oy in range(16) if not a[:oy, :, 3].any() and not a[:, :ox, 3].any()))
+            _, ox, oy = best
+            arm = [(int(x + ox) - ARM_OX, int(y + oy) - ARM_OY, t | 2 << 12, s) for x, y, t, s in sub.add(to_index(a[oy:, ox:], PAL_TRUCK), big=False)]
+        lists.append((box, arm))
+        poses.append(sub.data()[:4096])
+    lists += [lists[0]] * (5 + len(LIFTS) - len(lists))
+    frames += [(f"BOX{n}", q[0]) for n, q in enumerate(lists)] + [(f"ARM{n}", q[1]) for n, q in enumerate(lists)]
+    return frames + [sheet], poses
+
+
 def main():
     def out(name, b):
         open(os.path.join(RES, name), "wb").write(b)
         return len(b)
 
     street_info, sizes = [], []
-    for n, G_ in enumerate(SEASONS):
-        street, prio = build_street(n)
-        sky = build_sky(n)
+    places = SEASONS + [dict(name="hall")]
+    for n, G_ in enumerate(places):
+        if n < len(SEASONS):
+            (street, prio), sky = build_street(n), build_sky(n)
+        else:
+            street, prio, sky = build_hall(), None, build_sky(1)
         pals, merged = fit_palettes([street, sky], 7)
         bg1, map1, n1 = bg_convert(street, pals, 1, prio=prio)
         bg2, map2, n2 = bg_convert(sky, pals, 1)
@@ -909,7 +1214,7 @@ def main():
         save(f"_look_{n}", m, 1)
         assert n1 <= 768 and n2 <= 256
         out(f"st{n}_bg1.pic", bg1); out(f"st{n}_bg2.pic", bg2)
-        m = np.zeros((WORLD_W // 8, 32), "<u2"); m[:, :28] = map1.T
+        m = np.zeros((street.shape[1] // 8, 32), "<u2"); m[:, :28] = map1.T
         assert out(f"st{n}_bg1.map", m.tobytes()) <= 0x8000
         b2 = np.zeros((2, 32, 32), "<u2")
         b2[0, :28], b2[1, :28] = map2[:, :32], map2[:, 32:]
@@ -933,71 +1238,26 @@ def main():
         osize.append(len(bg3))
 
     # --- sprites
-    sheet = ObjSheet(reserve_rows=8)  # first 8 rows: streamed garbage box
-    frames = []  # (name, [(dx, dy, attr, size)])
-
-    def spr(name, img, pal, palno, prio=2, ox=0, oy=0, big=True, flip=False):
-        save(name.lower(), img)
-        pcs = sheet.add(to_index(img, pal), big)
-        attr = palno << 9 | prio << 12
-        frames.append((name, [(x + ox, y + oy, t | attr, s) for x, y, t, s in pcs]))
-        if flip:
-            w = img.shape[1]
-            frames.append((name + "_L", [(w - x - (32 if s else 16) + ox, y + oy, (t | attr) ^ 0x4000, s) for x, y, t, s in pcs]))
-
-    spr("CAB", draw_cab(), PAL_TRUCK, 0)
-    for i in range(4):
-        spr(f"HUB{i}", draw_hub(i * 30), PAL_TRUCK, 0)
-    spr("BIN", draw_bin(), PAL_BIN, 1)
-    spr("BIN_WIG", draw_bin(-9, lid=-14, happy=True), PAL_BIN, 1, flip=True)
-    spr("BIN_T1", draw_bin(-50, happy=True), PAL_BIN, 1, flip=True)
-    spr("BIN_T2", draw_bin(-100, lid=-40, happy=True), PAL_BIN, 1, flip=True)
-    spr("BIN_T3", draw_bin(-150, lid=-75, happy=True), PAL_BIN, 1)
-    spr("CLAW", draw_claw(), PAL_BIN, 1)
-    spr("MAST", draw_mast(), PAL_BIN, 1)
-    for i in range(5):
-        spr(f"TRASH{i}", draw_trash(i), PAL_BIN, 1)
-    spr("PILE", draw_pile(), PAL_BIN, 1, ox=8)
-    car = draw_car()[:, ::-1]  # drives left, in two halves so hidden ones can be skipped
-    spr("CAR_A", car[:, :32], car_pal(*CAR), 2)
-    spr("CAR_B", car[:, 32:], car_pal(*CAR), 2, ox=32)
-    spr("STAR", draw_star(7.4), PAL_FX, 5, prio=3)
-    spr("STAR_S", draw_star(4.6), PAL_FX, 5, prio=3)
-    spr("CONF0", draw_confetti(F["red"], F["cyan"]), PAL_FX, 5, prio=3)
-    spr("CONF1", draw_confetti(F["green"], F["purple"]), PAL_FX, 5, prio=3)
-    spr("CONF2", draw_confetti(F["yellow"], F["pink"]), PAL_FX, 5, prio=3)
-    spr("PUFF", draw_puff(8), PAL_FX, 5)
-    spr("BTN0", draw_button(False), PAL_FX, 5, prio=3)
-    spr("BTN1", draw_button(True), PAL_FX, 5, prio=3)
-    spr("ARROW", draw_arrow(), PAL_FX, 5, prio=3, flip=True)
-    spr("GLOW", draw_glow(15), PAL_FX, 5, prio=3, big=False)
-    spr("CORNER", draw_corner(), PAL_FX, 5, prio=3)
-    spr("NOTE", draw_note(), PAL_FX, 5, prio=3)
-    spr("HUDBIN", draw_hudbin(), PAL_BIN, 0, prio=3)  # palette added at run time
-    for i in range(3):
-        spr(f"KID{i}", draw_kid(i), PAL_KID, 7)
-
-    # Box frames: each has its own 128-tile upload and piece list.
-    boxes = []
-    for n, deg in enumerate((0, 10, 20, 30, 40)):
-        img = draw_box(deg)
-        save(f"box{n}", img)
-        ys, xs = np.where(img[:, :, 3] > 0)
-        x0 = xs.min()
-        y0 = ys.max() + 1 - -(-(ys.max() + 1 - ys.min()) // 16) * 16  # pieces end at the bottom edge
-        k = to_index(img[y0:ys.max() + 1, x0:xs.max() + 1], PAL_TRUCK)
-        sub = ObjSheet()
-        sub.cells[8:] = 1
-        pcs = sub.add(k)
-        frames.append((f"BOX{n}", [(int(x + x0) - BOX_OX, int(y + y0) - BOX_OY, t | 2 << 12, s) for x, y, t, s in pcs]))
-        boxes.append(sub.data()[:4096])
-    out("box.pic", b"".join(boxes))
-    out("obj.pic", sheet.data())
+    # Each truck has its own sheet; every sheet has the same picture names.
+    tables, pose_secs = [], []
+    for kind, kname in enumerate(TRUCK_KINDS):
+        frames, poses = sprites(kind)
+        if kind == FLOOR:
+            poses = []
+        sheet = frames.pop()
+        tables.append(frames)
+        out(f"obj{kind}.pic", sheet.data()[4096:])
+        if poses:
+            out(f"box{kind}.pic", b"".join(poses[:8]))
+        if len(poses) > 8:
+            out(f"box{kind}b.pic", b"".join(poses[8:]))
+        pose_secs.append(len(poses))
+        print(f"{kname} loader: sprite tiles used", int(sheet.cells.sum()), "/ 512,", len(poses), "box pictures")
+    assert len({tuple(n for n, _ in f) for f in tables}) == 1
     img = np.zeros((256, 128, 3), np.uint8)
     for i in range(1, 16):
         img[sheet.pix == i] = (i * 16, 255 - i * 15, (i * 77) % 255)
     Image.fromarray(img).resize((512, 1024), 0).save(os.path.join(PREV, "_sheet.png"))
-    print("sprite tiles used", int(sheet.cells.sum()), "/ 512")
     opals = [PAL_TRUCK, PAL_BIN, car_pal(*CAR), car_pal("#f8c830", "#f8f0a0", "#c08018"), car_pal("#a868e8", "#d8b0f8", "#6838a8"),
              PAL_FX, PAL_GREY, PAL_KID]
     out("obj.pal", b"".join(pal_bytes(p) for p in opals))
@@ -1005,8 +1265,10 @@ def main():
 
     with open(os.path.join(ROOT, "src", "gfx.asm"), "w") as f:
         f.write(';; Generated by tools/art.py. Do not edit.\n.include "hdr.asm"\n\n')
-        secs = [("objtiles", ["obj.pic"]), ("boxtiles", ["box.pic"]), ("objpal", ["obj.pal", "truck.pal"])]
-        for n in range(len(SEASONS)):
+        secs = [("objpal", ["obj.pal", "truck.pal"])]
+        for k, n in enumerate(pose_secs):
+            secs += [(f"obj{k}", [f"obj{k}.pic"]), ] + ([(f"box{k}", [f"box{k}.pic"])] if n else []) + ([(f"box{k}b", [f"box{k}b.pic"])] if n > 8 else [])
+        for n in range(len(places)):
             secs += [(f"st{n}map", [f"st{n}_bg1.map"]), (f"st{n}tiles", [f"st{n}_bg1.pic"]), (f"st{n}sky", [f"st{n}_bg2.pic", f"st{n}_bg2.map", f"st{n}.pal"])]
         secs += [(f"ov{i}", [f"ov{i}.pic", f"ov{i}.map", f"ov{i}.pal"]) for i in range(len(over))]
         for sec, items in secs:
@@ -1019,16 +1281,24 @@ def main():
         sets = [[(f"st{n}_bg1_pic", a1, 0x2000), (f"st{n}_bg2_pic", a2, 0x5000), (f"st{n}_bg2_map", 4096, 0x6800), (f"st{n}_pal", 224, 0xFF10)]
                 for n, (a1, a2) in enumerate(sizes)]
         sets += [[(f"ov{i}_pic", a1, 0x7000), (f"ov{i}_map", 2048, 0x7800), (f"ov{i}_pal", 32, 0xFF00)] for i, a1 in enumerate(osize)]
+        sets += [[(f"obj{k}_pic", 12288, 0x0800)] for k in range(len(TRUCK_KINDS))]
         f.write('.SECTION ".loadsets" SUPERFREE\nloadSets:\n')
         pos = 0
         for q in sets:
             f.write(f"  .DW {pos}\n")
             pos += 8 * len(q) + 8
         f.write("loadData:\n" + "".join("".join(row(*r) for r in q) + "  .DW 0, 0, 0, 0\n" for q in sets))
-        f.write("streetMaps:\n" + "".join(f"  .DW st{n}_bg1_map, :st{n}_bg1_map\n" for n in range(len(SEASONS))) + ".ENDS\n\n")
+        f.write("streetMaps:\n" + "".join(f"  .DW st{n}_bg1_map, :st{n}_bg1_map\n" for n in range(len(places))))
+        f.write("boxPoses:  ; 16 for each truck\n")
+        for k, n in enumerate(pose_secs[:3]):
+            for i in range(16):
+                i = i if i < n else 0
+                nm = f"box{k}{'b' if i > 7 else ''}_pic"
+                f.write(f"  .DW {nm}+{i % 8 * 4096}, :{nm}\n")
+        f.write(".ENDS\n\n")
         f.write('.SECTION ".sprframes" SUPERFREE\nsprFrames:\n')
         pos, body = 0, ""
-        for name, pcs in frames:
+        for name, pcs in (x for f_ in tables for x in f_):
             f.write(f"  .DW {pos} ; {name}\n")
             for dx, dy, a, s in pcs:
                 body += f"  .DW {dx & 0xFFFF}, {dy & 0xFFFF}, {a}, {s}\n"
@@ -1039,15 +1309,21 @@ def main():
         f.write("/* Generated by tools/art.py. Do not edit. */\n#ifndef GFX_H\n#define GFX_H\n")
         for i, (name, _) in enumerate(frames):
             f.write(f"#define FR_{name} {i}\n")
+        f.write(f"#define NFRAMES {len(frames)}\n")
+        for k, n in enumerate(TRUCK_KINDS):
+            f.write(f"#define TRUCK_{n.upper()} {k}\n")
+        f.write(f"#define SET_TRUCK {len(places) + len(over)}\n#define NLIFT {len(LIFTS)}\n#define LOAD_X {LOAD[0]}\n")
+        for ax, c in ((0, "X"), (1, "Y")):             # top left of the dumpster picture, from the truck's corner
+            f.write(f"#define LIFT_{c} {{{', '.join(str(round(lift_spot(a)[ax]) - 16) for a in LIFTS)}}}\n")
         f.write(f"#define WORLD_W {WORLD_W}\n#define WORLD_COLS {WORLD_W // 8}\n#define PIT_X {PIT_X}\n")
         f.write(f"#define BIN_FIRST {BINS[0]}\n#define BIN_STEP {BINS[1] - BINS[0]}\n#define NKIDS {len(KIDS)}\n#define KID_FIRST {KIDS[0]}\n#define KID_STEP {KIDS[1] - KIDS[0]}\n")
         for n, d in enumerate(SEASONS):
             f.write(f"#define STREET_{d['name'].upper()} {n}\n")
-        f.write(f"#define NSTREETS {len(SEASONS)}\n#define NCOLORS {len(TRUCKS)}\n")
+        f.write(f"#define NSTREETS {len(SEASONS)}\n#define PLACE_HALL {len(SEASONS)}\n#define PIT_EDGE {PIT_EDGE}\n#define NCOLORS {len(TRUCKS)}\n")
         for i, o in enumerate(over):
-            f.write(f"#define OVER_{o[0].upper()} {i + len(SEASONS)}\n")
-        f.write(f"#define MENU_X {MENU_X}\n#define MENU_DX {MENU_DX}\n#define MENU_Y0 {MENU_Y[0]}\n#define MENU_Y1 {MENU_Y[1]}\n#define MENU_Y2 {MENU_Y[2]}\n")
-        for s in ("obj_pal", "obj_pic", "box_pic", "truck_pal"):
+            f.write(f"#define OVER_{o[0].upper()} {i + len(places)}\n")
+        f.write(f"#define MENU_X {MENU_X}\n#define MENU_DX {MENU_DX}\n#define MENU_Y0 {MENU_Y[0]}\n#define MENU_Y1 {MENU_Y[1]}\n#define MENU_Y2 {MENU_Y[2]}\n#define MENU_Y3 {MENU_Y[3]}\n")
+        for s in ("obj_pal", "truck_pal"):
             f.write(f"extern char {s};\n")
         f.write("#endif\n")
 
