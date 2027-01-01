@@ -11,12 +11,13 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from emu import Emu
 import numpy as np
 
-TITLE, DRIVE, PICK, TIP, PARTY, FADE = range(6)
+TITLE, DRIVE, PICK, TIP, PARTY, FADE, MENU, KNOCK = range(8)
+SPRING, SUMMER, FALL, WINTER, NIGHT = range(5)
 CORE = "bsnes"
 
 
 class Game(Emu):
-    def __init__(self, start=True):
+    def __init__(self, start=True, street=SUMMER, diff=0):
         super().__init__(core=CORE)
         self.worst = (0, 0)
         for _ in range(300):
@@ -26,8 +27,28 @@ class Game(Emu):
         self.run(30)
         self.lag0 = self.u16("lag_frame_counter")
         if start:
-            self.tap("START")
-            assert self.state == DRIVE
+            self.to_menu()
+            self.pick_street(street)
+            self.tap("DOWN"); self.tap("DOWN")
+            for _ in range(diff):
+                self.tap("RIGHT")
+            self.go()
+            assert self.u16("street") == street and self.u16("diff") == diff
+
+    def to_menu(self):
+        self.tap("START")
+        self.until(lambda: self.state == MENU and self.u16("bright") == 15)
+
+    def pick_street(self, n):
+        while self.u16("street") != n:
+            self.tap("RIGHT" if self.u16("street") < n else "LEFT")
+            self.until(lambda: self.state == MENU and self.u16("bright") == 15)
+
+    def go(self):
+        self.tap("START")
+        self.until(lambda: self.state == DRIVE)
+        self.run(20)
+        self.lag0 = self.u16("lag_frame_counter")
 
     def booted(self):
         return self.u16("frame") in range(2, 30) and self.u16("bright") == 15
@@ -53,6 +74,26 @@ class Game(Emu):
         assert self.state == PICK
         self.until(lambda: self.state == DRIVE)
         assert self.bins == n + 1
+
+    def offset(self):
+        """How far the next bin is ahead of the arm."""
+        full = [self.s16("binX", i) for i in range(8) if not self.u16("binDone", i)]
+        return min((b - self.x - 75 for b in full), key=abs)
+
+    def line_up(self, tol, limit=4000):
+        """Drive like a careful player: creep until the bin is within tol."""
+        for _ in range(limit):
+            d, v = self.offset(), self.s16("truckV")
+            if abs(d) <= tol and v == 0:
+                return
+            stop = v * abs(v) / 2 / 16 / (self.u16("brakeQ") / 8)
+            if d > stop + 2 and v < max(4, min(30, d // 2)):
+                self.run(1, "RIGHT")
+            elif d < stop - 2 and v > -max(4, min(18, -d // 2)):
+                self.run(1, "LEFT")
+            else:
+                self.run(1)
+        raise AssertionError(f"could not line up: off by {d}, speed {v}")
 
     def go_to_dump(self):
         self.until(lambda: self.state == TIP, "RIGHT", limit=3000)
@@ -93,9 +134,9 @@ class Game(Emu):
 def test_header():
     d = open(os.path.join(ROOT, "garbagetruck.sfc"), "rb").read()
     h = d[0x7FC0:0x8000]
-    assert len(d) == 262144
+    assert len(d) == 524288
     assert h[:21] == b"GARBAGE TRUCK".ljust(21), h[:21]
-    assert h[0x15] == 0x20 and h[0x16] == 0 and h[0x17] == 8 and h[0x18] == 0
+    assert h[0x15] == 0x20 and h[0x16] == 0 and h[0x17] == 9 and h[0x18] == 0
     assert h[0x19] == 1, "North America"
     comp, ck = int.from_bytes(h[0x1C:0x1E], "little"), int.from_bytes(h[0x1E:0x20], "little")
     assert comp ^ ck == 0xFFFF and sum(d) & 0xFFFF == ck
@@ -113,7 +154,10 @@ def test_any_button_starts():
     g = Game(start=False)
     g.run(60)
     g.tap("B")
-    assert g.state == DRIVE
+    g.until(lambda: g.state == MENU)
+    g.run(20)
+    g.tap("B")
+    g.until(lambda: g.state == DRIVE)
 
 
 def test_drive_and_reverse():
@@ -178,8 +222,8 @@ def test_honk_any_time():
     g.run(30)
     g.tap("L")
     assert g.u16("honkTimer") > 0 and g.state == TITLE
-    g.tap("START")
-    g.run(60)
+    g.to_menu()
+    g.go()
     g.tap("R")
     assert g.u16("honkTimer") > 0
     g.go_to_bin()
@@ -203,6 +247,7 @@ def test_full_round_and_next():
     g.until(lambda: g.state == DRIVE)
     g.run(40)
     assert g.bins == 0 and g.x == 20 and g.u16("bright") == 15
+    assert g.u16("street") == FALL, "the next street comes up"
     assert all(g.u16("binDone", i) == 0 for i in range(8))
     g.collect()
 
@@ -263,21 +308,172 @@ def test_cars_come_and_wait():
     g.until(lambda: not g.u16("carOn"))                # and it drives on afterwards
 
 
-def test_no_slowdown_or_sprite_overload():
-    g = Game()
+def whole_round(street, diff):
+    """Play a round with honking, and at 2 or 3 stars one knock, watching every frame."""
+    g = Game(street=street, diff=diff)
+    honk = lambda b: [b] if g.frames % 50 < 3 else []
     for i in range(8):
-        while g.s16("nearBin") < 0:
-            g.watch(1, "RIGHT", *(["L"] if g.frames % 50 < 3 else []))
+        if diff:
+            if i == 1:
+                while g.s16("nearBin") < 0:
+                    g.watch(1, "RIGHT")
+                while abs(g.offset()) > 40:
+                    g.watch(1, "RIGHT")
+                g.watch(3, "A")
+                assert g.state == KNOCK
+                while g.state == KNOCK:
+                    g.watch(1, *honk("R"))
+            g.line_up({1: 12, 2: 7}[diff])
+        else:
+            while g.s16("nearBin") < 0:
+                g.watch(1, "RIGHT", *honk("L"))
         g.watch(3, "A")
+        assert g.state == PICK
         while g.state == PICK:
-            g.watch(1, *(["R"] if g.frames % 50 < 3 else []))
+            g.watch(1, *honk("R"))
     while g.state != PARTY:
-        g.watch(1, *(["RIGHT"] if g.state == DRIVE else ["B"]), *(["L"] if g.frames % 50 < 3 else []))
-    g.watch(400, )
+        g.watch(1, *(["RIGHT"] if g.state == DRIVE else ["B"]), *honk("L"))
+    g.watch(300)
     g.watch(60, "L")
-    print("worst line: %d sprites, %d tiles; lag %d" % (*g.worst, g.u16("lag_frame_counter") - g.lag0))
+    lag = g.u16("lag_frame_counter") - g.lag0
+    print("worst line: %d sprites, %d tiles; lag %d" % (*g.worst, lag))
     assert g.worst[0] <= 32 and g.worst[1] <= 34
-    assert g.u16("lag_frame_counter") == g.lag0
+    assert lag == 0
+    assert g.u16("stars") == (2 if diff else 3)
+
+
+def test_round_spring_hard(): whole_round(SPRING, 2)
+def test_round_summer_easy(): whole_round(SUMMER, 0)
+def test_round_fall_hard(): whole_round(FALL, 2)
+def test_round_winter_hard(): whole_round(WINTER, 2)
+def test_round_winter_easy(): whole_round(WINTER, 0)
+def test_round_night_medium(): whole_round(NIGHT, 1)
+
+
+def stopping(street, diff):
+    """Pixels a truck at full speed needs to stop after letting go."""
+    g = Game(street=street, diff=diff)
+    g.until(lambda: g.s16("truckV") >= g.s16("vMax") and g.s16("gustV") == 0, "RIGHT")
+    a = g.x
+    g.until(lambda: g.s16("truckV") == 0)
+    return g.x - a
+
+
+def test_weather_changes_stopping():
+    # One emulator core per process, so each measurement is its own process.
+    def m(s, d):
+        code = f"import test_game as t; t.CORE={CORE!r}; print('D', t.stopping({s},{d}))"
+        o = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=os.path.dirname(os.path.abspath(__file__)))
+        return int(o.stdout.split("D ")[1])
+    with ThreadPoolExecutor(2) as ex:
+        dry, rain, snow, rain3, snow3 = ex.map(lambda a: m(*a), ((SUMMER, 0), (SPRING, 0), (WINTER, 0), (SPRING, 2), (WINTER, 2)))
+    print("stops in px: dry", dry, "rain", rain, "snow", snow, "| 3 stars: rain", rain3, "snow", snow3)
+    assert dry < rain < snow < snow3 and rain < rain3 < snow3
+
+
+def test_wind_pushes():
+    g = Game(street=FALL, diff=2)
+    g.run(100, "RIGHT")
+    g.until(lambda: g.s16("truckV") == 0)
+    g.until(lambda: g.s16("gustV") != 0)
+    a, s = g.x, g.s16("gustV")
+    g.run(60)
+    assert (g.x - a) * s > 0 and abs(g.x - a) > 15, "a parked truck is shoved at 3 stars"
+
+
+def test_menu():
+    g = Game(start=False)
+    g.to_menu()
+    def framed(x, y):                                  # the yellow selection frame is really on screen
+        box = g.image().convert("RGB").crop((x, y, x + 32, y + 5))
+        return sum(r > 200 and v > 160 and b < 110 for r, v, b in box.getdata()) > 30
+    for n in (FALL, WINTER, NIGHT):
+        g.pick_street(n)
+        assert framed(46 + 40 * n, 15) and not framed(46, 15)
+    assert framed(42, 80), "difficulty frame"
+    g.tap("RIGHT")
+    g.run(20)
+    assert g.u16("street") == NIGHT and g.state == MENU, "stops at the end of the row"
+    for n in (WINTER, FALL, SUMMER, SPRING):
+        g.pick_street(n)
+    g.tap("UP")
+    assert g.u16("menuRow") == 0
+    g.tap("DOWN")
+    for i in range(7):
+        assert g.u16("color") == i % 6
+        g.tap("RIGHT")
+    g.tap("DOWN"); g.tap("DOWN")
+    for want in (1, 2, 2):
+        g.tap("RIGHT")
+        assert g.u16("diff") == want
+    g.go()
+    assert (g.u16("street"), g.u16("color"), g.u16("diff")) == (SPRING, 1, 2)
+
+
+def test_knock_over_then_collect():
+    g = Game(diff=1)
+    g.go_to_bin()
+    assert g.u16("lined") == 0
+    g.tap("A")
+    assert g.state == KNOCK and g.u16("knocks") == 1
+    g.until(lambda: g.state == DRIVE)
+    assert g.bins == 0 and g.u16("binDone", 0) == 0, "still full"
+    g.line_up(14)
+    assert g.u16("lined") == 1
+    g.tap("A")
+    assert g.state == PICK
+    g.until(lambda: g.state == DRIVE)
+    assert g.bins == 1
+
+
+def test_grab_too_fast_knocks():
+    g = Game(diff=1)
+    g.go_to_bin()
+    g.until(lambda: abs(g.offset()) <= 4, "RIGHT")
+    assert g.s16("truckV") > 12
+    g.tap("A", hold=2)
+    assert g.state == KNOCK
+
+
+def test_holding_does_not_knock():
+    g = Game(diff=2)
+    g.run(20, "A")
+    g.until(lambda: g.offset() < -60, "RIGHT", "A")
+    assert g.u16("knocks") == 0 and g.bins == 0
+
+
+def test_easy_never_knocks():
+    g = Game(street=WINTER, diff=0)
+    for i in range(3):
+        g.until(lambda: g.state == PICK, "RIGHT", "B")
+        g.until(lambda: g.state == DRIVE)
+    assert g.u16("knocks") == 0 and g.bins == 3
+
+
+def test_stars_floor_at_one():
+    g = Game(diff=2)
+    for i in range(5):
+        g.go_to_bin() if g.s16("nearBin") < 0 else None
+        g.until(lambda: g.s16("truckV") == 0)
+        if g.u16("lined"):
+            g.run(12, "RIGHT"); g.until(lambda: g.s16("truckV") == 0)
+        g.tap("X")
+        g.until(lambda: g.state == DRIVE)
+    assert g.u16("knocks") > 3, g.u16("knocks")
+    g.go_to_dump()
+    g.tip_out()
+    assert g.u16("stars") == 1
+
+
+def test_hold_start_for_menu():
+    g = Game()
+    for _ in range(10):
+        g.tap("START")
+    g.run(60, "START")
+    g.run(5)
+    assert g.state == DRIVE, "short presses do nothing"
+    g.run(95, "START")
+    g.until(lambda: g.state == MENU)
 
 
 def test_mashing():
@@ -287,15 +483,14 @@ def test_mashing():
     allb = ["A", "B", "X", "Y", "L", "R", "START", "SELECT", "UP", "DOWN", "LEFT", "RIGHT", "RIGHT"]
     for _ in range(700):
         g.run(r.randint(1, 30), *r.sample(allb, r.randint(0, 5)))
-        assert g.state <= FADE and 20 <= g.x <= 3676 and g.bins <= 8
+        assert g.state <= KNOCK and 20 <= g.x <= 3676 and g.bins <= 8
     f = g.u16("frame")
     g.run(10)
     assert g.u16("frame") == (f + 10) & 0xFFFF, "still running"
-    if g.state in (PARTY, FADE):
-        g.run(300)
-        g.tap("A")
-        g.until(lambda: g.state == DRIVE)
-    g.until(lambda: g.state in (TIP, PARTY), "RIGHT", "A", limit=6000)
+    for _ in range(6000):                              # a patient grown-up takes over
+        if g.state == TIP:
+            break
+        g.run(1, "RIGHT", *(["A"] if g.frames % 20 == 0 else []))
     g.until(lambda: g.state == PARTY, "B")
 
 
@@ -322,7 +517,8 @@ def test_sound():
     a = g.take_audio()
     assert np.abs(a).max() > 3000
     # The song starts again at the next round, which gives a clean first note.
-    g.tap("START")
+    g.to_menu()
+    g.go()
     g.go_to_dump()
     g.tip_out()
     g.take_audio()

@@ -380,8 +380,41 @@ def draw_kid(wave):
 
 
 # ================================================================== street
-G = dict(grass="#58b840", grassl="#88d858", grassd="#388830", walk="#d8d0c0", walkd="#b0a898", walkl="#f0e8d8",
-         road="#606878", roadd="#505868", line="#f8e060", curb="#989088")
+SUMMER = dict(grass="#58b840", grassl="#88d858", grassd="#388830", walk="#d8d0c0", walkd="#b0a898", walkl="#f0e8d8",
+              road="#606878", roadd="#505868", line="#f8e060", curb="#989088", leaf="#58b840", leafl="#88d858", leafd="#388830")
+SEASONS = [
+    dict(SUMMER, name="spring", grass="#70c850", grassl="#a8e870", road="#586880", roadd="#485870"),
+    dict(SUMMER, name="summer"),
+    dict(SUMMER, name="fall", grass="#a8a848", grassl="#d0c860", grassd="#787030", leaf="#f08828", leafl="#f8c040", leafd="#b84820"),
+    dict(SUMMER, name="winter", grass="#e8f0f8", grassl="#f8f8f8", grassd="#a8c8e0", walk="#d0e0f0", walkd="#a8c0d8", walkl="#f8f8f8",
+         road="#8890a8", roadd="#7880a0", curb="#a8b8c8"),
+    dict(SUMMER, name="night", grass="#305858", grassl="#407070", grassd="#204048", walk="#686890", walkd="#505078", walkl="#8080a8",
+         road="#383850", roadd="#303048", line="#d8b850", curb="#484868", leaf="#307058", leafl="#409068", leafd="#205048")]
+G = dict(SUMMER)
+SNOW, SNOWD = "#f8f8f8", "#b8d8f0"
+
+
+def snowcap(a, depth=5):
+    """Lay snow on the top edge of everything in a picture."""
+    a = a.copy()
+    for x in range(a.shape[1]):
+        ys = np.where(a[:, x, 3] > 0)[0]
+        if len(ys):
+            d = depth + (1 if x % 8 in (2, 3, 4) else 0)
+            y = ys[0] + 1
+            a[y:y + d, x] = (*rgb(SNOW), 255)
+            a[y + d:y + d + 1, x] = (*rgb(SNOWD), 255)
+    return a
+
+
+def dusk(a):
+    """Night-time version of a daytime picture."""
+    a = a.copy()
+    m = a[:, :, 3] > 0
+    c = a[:, :, :3].astype(float) * (.42, .45, .62) + (0, 2, 18)
+    a[m, :3] = ((c[m]).astype(np.uint8) >> 3) << 3
+    return a
+
 
 
 def house(w, h, wall, walls, roof, roofd, door, style):
@@ -431,22 +464,27 @@ def house(w, h, wall, walls, roof, roofd, door, style):
     return c.done(INK)
 
 
-def tree(kind):
+def tree(kind, fruit="#e84038"):
     c = Cv(48, 80)
     c.rect(20, 48, 28, 80, "#905028"); c.rect(25, 48, 28, 80, "#683818")
-    if kind == 0:
+    if kind == 2:                                      # bare winter tree
+        for x0, y0, x1, y1, w in ((24, 56, 24, 20, 6), (24, 44, 10, 26, 4), (24, 40, 38, 22, 4), (24, 30, 16, 10, 3), (24, 28, 32, 8, 3),
+                                  (14, 31, 6, 32, 2.5), (34, 27, 43, 28, 2.5)):
+            c.line(x0, y0, x1, y1, w, "#683818")
+    elif kind == 0:
         for x, y, r in ((24, 18, 15), (14, 32, 13), (34, 32, 13), (24, 40, 14)):
-            c.ell(x, y, r, r, G["grassd"])
+            c.ell(x, y, r, r, G["leafd"])
         for x, y, r in ((22, 16, 12), (12, 30, 9), (31, 30, 9), (22, 36, 9)):
-            c.ell(x, y, r, r, G["grass"])
+            c.ell(x, y, r, r, G["leaf"])
         for x, y in ((18, 11), (9, 27), (28, 26)):
-            c.ell(x, y, 3.4, 2.6, G["grassl"])
+            c.ell(x, y, 3.4, 2.6, G["leafl"])
         for x, y in ((27, 16), (15, 36), (35, 36), (24, 29)):
-            c.ell(x, y, 2.5, 2.5, "#e84038")
+            if fruit:
+                c.ell(x, y, 2.5, 2.5, fruit)
     else:
         for y, r in ((30, 20), (18, 16), (4, 12)):
-            c.poly([(24, y - 4), (24 + r, y + 24), (24 - r, y + 24)], G["grassd"])
-            c.poly([(23, y - 2), (24 + r * .3, y + 21), (24 - r * .9, y + 21)], G["grass"])
+            c.poly([(24, y - 4), (24 + r, y + 24), (24 - r, y + 24)], "#287048")
+            c.poly([(23, y - 2), (24 + r * .3, y + 21), (24 - r * .9, y + 21)], "#409858")
     return c.done(INK)
 
 
@@ -459,15 +497,15 @@ def fence(n):
     return c.done(INK)
 
 
-def bush():
+def bush(dots="#f898b0"):
     c = Cv(32, 24)
     for x, y, r in ((9, 15, 8), (22, 15, 8), (16, 11, 9)):
-        c.ell(x, y, r, r, G["grassd"])
+        c.ell(x, y, r, r, G["leafd"])
     for x, y, r in ((8, 13, 5), (20, 13, 5), (15, 9, 6)):
-        c.ell(x, y, r, r, G["grass"])
-    c.rect(1, 19, 31, 24, G["grassd"])
+        c.ell(x, y, r, r, G["leaf"])
+    c.rect(1, 19, 31, 24, G["leafd"])
     for x, y in ((9, 15), (17, 8), (23, 15)):
-        c.ell(x, y, 1.9, 1.9, "#f898b0")
+        c.ell(x, y, 1.9, 1.9, dots)
     return c.done(INK)
 
 
@@ -477,6 +515,38 @@ def lamp():
     c.rr(3, 3, 13, 14, 3, G["line"]); c.rect(2, 2, 14, 4.4, "#606878")
     c.rect(5, 6, 7, 11, WHITE)
     return c.done(INK)
+
+
+def tower(w, h, wall, walls, trim, sign, seed):
+    """City building with lit windows."""
+    c = Cv(w, h)
+    c.rect(4, 8, w - 4, h, wall)
+    c.rect(w - 12, 8, w - 4, h, walls)
+    c.rect(1, 4, w - 1, 10, trim)
+    r = np.random.default_rng(seed)
+    for y in range(16, h - 40, 16):
+        for x in range(8, w - 12, 16):
+            lit = r.random() < .6
+            c.rect(x + 1, y, x + 9, y + 10, "#f8d860" if lit else "#283058")
+            if lit:
+                c.rect(x + 1, y + 7, x + 9, y + 10, "#f0a040")
+    y = h - 32                                         # shop
+    c.rect(4, y, w - 4, y + 8, INK)
+    for x in range(8, w - 8, 8):
+        c.rect(x + 1, y + 2, x + 6, y + 6, sign)
+    for x in (8, w - 32):
+        c.rect(x, h - 20, x + 24, h - 4, "#f8d860"); c.rect(x + 2, h - 18, x + 22, h - 6, "#f8f0b0")
+    dx = (w // 2) // 8 * 8 - 8
+    c.rect(dx, h - 22, dx + 16, h, trim); c.rect(dx + 2, h - 20, dx + 14, h, "#283058")
+    c.ell(dx + 11.5, h - 10, 1.2, 1.2, "#f8d860")
+    return c.done(INK)
+
+
+def puddle(ice=False):
+    c = Cv(48, 8)
+    c.ell(24, 4, 22, 3.6, "#c0e0f8" if ice else "#7898b8")
+    c.ell(20, 3, 12, 1.5, "#f8f8f8" if ice else "#a8c8e0")
+    return c.done()
 
 
 def recycling_centre():
@@ -494,7 +564,7 @@ def recycling_centre():
     for x in range(16, 200, 32):
         if not 72 <= x < 144:
             c.rect(x, 36, x + 16, 48, WHITE); c.rect(x + 2, 38, x + 14, 46, "#68c0f0")
-    c.ell(112, 64, 34, 34, WHITE); c.ell(112, 64, 31, 31, G["grassd"])
+    c.ell(112, 64, 34, 34, WHITE); c.ell(112, 64, 31, 31, "#388830")
     for k in range(3):                                 # three chasing arrows
         a = k * 120
         t = rot(112, 64, a)
@@ -515,7 +585,10 @@ def container():
     return c.done(INK)
 
 
-def build_street():
+def build_street(season):
+    G.clear(); G.update(SEASONS[season])
+    name = G["name"]
+    winter, night = name == "winter", name == "night"
     W = WORLD_W
     img = np.zeros((224, W, 4), np.uint8)
     prio = np.zeros((28, W // 8), bool)
@@ -538,29 +611,61 @@ def build_street():
     fill(196, 210, G["walkd"], step=32, width=1)
     fill(210, 224, G["grass"]); fill(210, 211, G["grassd"])
     fill(213, 216, G["grassl"], x0=4, step=16, width=2); fill(217, 220, G["grassl"], x0=10, step=32, width=2)
-    fill(216, 219, "#f898b0", x0=20, step=64, width=3); fill(217, 218, G["line"], x0=21, step=64, width=1)
-    fill(218, 221, WHITE, x0=52, step=64, width=3); fill(219, 220, G["line"], x0=53, step=64, width=1)
+    if name in ("spring", "summer"):
+      fill(216, 219, "#f898b0", x0=20, step=64, width=3); fill(217, 218, G["line"], x0=21, step=64, width=1)
+      fill(218, 221, WHITE, x0=52, step=64, width=3); fill(219, 220, G["line"], x0=53, step=64, width=1)
+
+    if name == "spring" or winter:                    # wet or icy patches
+        for x in range(160, 3500, 256):
+            blit(img, puddle(winter), x, 144); blit(img, puddle(winter), x + 136, 176)
+    if name == "fall":                                 # fallen leaves
+        for x0, y, col in ((6, 131, "#f08828"), (38, 133, "#d04028"), (21, 145, "#f8c040"), (50, 172, "#d04028"), (9, 184, "#f08828"),
+                           (30, 201, "#d04028"), (57, 205, "#f8c040"), (14, 215, "#f08828"), (44, 219, "#d04028"), (26, 221, "#f8c040")):
+            fill(y, y + 2, col, x0=x0, step=64, width=3); fill(y + 1, y + 3, col, x0=x0 + 1, step=64, width=3)
+    if winter:                                         # snow banks along the curbs
+        for x in range(0, W, 32):
+            for dx in range(32):
+                h = int(2.5 + 1.8 * math.sin(dx * math.pi / 16))
+                img[140:140 + h, x + dx] = (*rgb(SNOW), 255)
+                img[192 - h:193, x + dx] = (*rgb(SNOW), 255)
 
     H = [house(112, 88, "#f8d890", "#d8a860", "#e05040", "#a83030", "#3078e8", "gable"),
          house(128, 96, "#a8d8f0", "#70a8d0", "#5060b0", "#384088", "#e84038", "hip"),
          house(96, 80, "#f8b8c0", "#d88898", "#905028", "#683818", "#58b840", "hip"),
          house(128, 88, "#f0e8d8", "#c0b098", "#38a0a0", "#207070", "#f8a020", "flat"),
          house(112, 96, "#b8e0a0", "#80b070", "#c06030", "#883c18", "#a060f0", "gable")]
-    T0, T1, BU, L = tree(0), tree(1), bush(), lamp()
+    if night:
+        H = [tower(112, 104, "#484088", "#383070", "#7868c0", "#f070b0", 1), tower(96, 88, "#306078", "#205068", "#50a0b0", "#58e0d8", 2),
+             tower(80, 112, "#703860", "#582850", "#b06090", "#f8d860", 3), tower(128, 80, "#484088", "#383070", "#50a0b0", "#58e0d8", 4)]
+    T0 = tree(2) if winter else tree(0, {"spring": "#f898c0", "summer": "#e84038", "fall": None, "night": None}[name])
+    if name == "spring":                               # cherry blossom
+        m = T0.copy()
+        for frm, to in ((G["leafd"], "#d868a0"), (G["leaf"], "#f898c0"), (G["leafl"], "#f8d0e0"), ("#f898c0", WHITE)):
+            T0[(m[:, :, :3] == rgb(frm)).all(-1) & (m[:, :, 3] > 0)] = (*rgb(to), 255)
+    T1, L = tree(1), lamp()
+    BU = bush({"fall": "#d04028", "winter": "#e84038"}.get(name, "#f898b0"))
+    F, RC = fence, recycling_centre()
+    if winter:
+        H, T0, T1, BU, L, RC = [snowcap(h) for h in H], snowcap(T0, 2), snowcap(T1, 5), snowcap(BU, 5), snowcap(L, 2), snowcap(RC)
+        F = lambda n: snowcap(fence(n), 2)
+    if night:
+        T0, T1, BU, RC = dusk(T0), dusk(T1), dusk(BU), dusk(RC)
+        F = lambda n: dusk(fence(n))
     GY = 128
 
     def put(a, x):
         blit(img, a, x, GY - a.shape[0])
     x, n = 16, 0
     order = [0, 2, 3, 1, 4, 2, 0, 3, 4, 1]
+    order = order[season * 3:] + order[:season * 3] if season != 1 else order
     while x < 3440:
-        h = H[order[n % len(order)]]
+        h = H[order[n % len(order)] % len(H)]
         if x + h.shape[1] > 3456:
             break
         put(h, x)
         x += h.shape[1]
         gap = [64, 48, 80, 56][n % 4]
-        put(fence(gap // 8), x)
+        put(F(gap // 8), x)
         if n % 2 == 0:
             put(T0 if n % 4 == 0 else T1, x + (gap - 48) // 16 * 8)
         else:
@@ -568,11 +673,13 @@ def build_street():
         x += gap
         n += 1
     for lx in range(232, 3400, 704):
+        if night:                                      # pool of light
+            img[136 - 6:136, lx // 8 * 8 - 16:lx // 8 * 8 + 32] = (*rgb("#f0d890"), 255)
         blit(img, L, lx // 8 * 8, GY + 8 - 88)
     fx = x
     while fx < 3480:
-        put(fence(1), fx); fx += 8
-    put(recycling_centre(), 3592)
+        put(F(1), fx); fx += 8
+    put(RC, 3592)
     put(T1, 3488); put(BU, 3544)
     con = container()
     blit(img, con, PIT_X, 176)
@@ -581,29 +688,54 @@ def build_street():
 
 
 # ================================================================ backdrop
-def build_sky():
+SKY = [  # bands, cloud, cloud shade, far hill, near hill
+    (("#88a8d0", "#98b8d8", "#a8c8e0", "#b8d8e8", "#d0e8f0"), "#e0e8f0", "#b0c0d8", "#88c8a8", "#70c070"),
+    (("#58b0f8", "#70c0f8", "#88d0f8", "#a0e0f8", "#c0f0f8"), WHITE, "#c0f0f8", "#80d0b0", "#68c070"),
+    (("#78b0e0", "#98c0e0", "#b8d0d8", "#d8d8c8", "#f0e0b8"), WHITE, "#e8e0d0", "#d8a860", "#c08040"),
+    (("#90b8e0", "#a8c8e8", "#b8d8f0", "#c8e0f8", "#d8f0f8"), WHITE, "#d8e8f8", "#c8d8f0", "#e8f0f8"),
+    (("#181848", "#202058", "#302868", "#483078", "#683880"), "#383878", "#302868", "#282058", "#201848")]
+
+
+def build_sky(season):
+    bands, cl, cls, far, near = SKY[season]
     c = Cv(512, 224)
-    bands = [(0, "#58b0f8"), (24, "#70c0f8"), (48, "#88d0f8"), (72, "#a0e0f8"), (96, "#c0f0f8")]
-    for i, (y, col) in enumerate(bands):
+    for y, col in zip((0, 24, 48, 72, 96), bands):
         c.rect(0, y, 512, 224, col)
-    c.ell(92, 44, 21, 21, "#f8d030"); c.ell(92, 44, 18, 18, "#f8e878")     # sun
-    for k in range(8):
-        a = math.radians(k * 45 + 10)
-        c.line(92 + 24 * math.cos(a), 44 + 24 * math.sin(a), 92 + 29 * math.cos(a), 44 + 29 * math.sin(a), 3, "#f8d030")
-    c.rect(85, 38, 87.4, 43, INK); c.rect(96.6, 38, 99, 43, INK)
-    c.poly([(84, 48), (100, 48), (96, 54), (88, 54)], "#e84038")
+    if season == 4:                                    # moon and stars
+        c.ell(92, 44, 20, 20, "#f8f0b0"); c.ell(99, 38, 4, 4, "#d8c880"); c.ell(84, 54, 3, 3, "#d8c880"); c.ell(103, 52, 2.4, 2.4, "#d8c880")
+        c.rect(85, 40, 87.4, 44, INK); c.rect(94, 40, 96.4, 44, INK); c.rect(86, 49, 96, 50.6, INK)
+        for i in range(34):
+            x, y = (i * 83 + 20) % 512, (i * 37 + 9) % 84
+            if abs(x - 92) > 28:
+                c.rect(x, y, x + (2 if i % 3 == 0 else 1), y + (2 if i % 3 == 0 else 1), WHITE)
+    else:
+        c.ell(92, 44, 21, 21, "#f8d030"); c.ell(92, 44, 18, 18, "#f8e878")
+        for k in range(8):
+            a = math.radians(k * 45 + 10)
+            c.line(92 + 24 * math.cos(a), 44 + 24 * math.sin(a), 92 + 29 * math.cos(a), 44 + 29 * math.sin(a), 3, "#f8d030")
+        c.rect(85, 38, 87.4, 43, INK); c.rect(96.6, 38, 99, 43, INK)
+        c.poly([(84, 48), (100, 48), (96, 54), (88, 54)], "#e84038")
     def cloud(x, y, s):
         for dx, dy, r in ((0, 0, 10), (14, -5, 12), (28, 0, 10), (14, 3, 11)):
-            c.ell(x + dx * s, y + dy * s, r * s, r * s * .8, WHITE)
-        c.rect(x - 8 * s, y + 4 * s, x + 36 * s, y + 8 * s, "#c0f0f8")
+            c.ell(x + dx * s, y + dy * s, r * s, r * s * .8, cl)
+        c.rect(x - 8 * s, y + 4 * s, x + 36 * s, y + 8 * s, cls)
     cloud(184, 40, 1); cloud(304, 64, .8); cloud(416, 32, 1.1)
+    if season == 0:
+        cloud(104, 56, 1); cloud(250, 30, 1)
     def hills(base, amp, per, ph, col):
         pts = [(0, 224)] + [(x, base - amp * math.sin(2 * math.pi * (x / per + ph))) for x in range(0, 513, 4)] + [(512, 224)]
         c.poly(pts, col)
-    hills(92, 12, 256, .1, "#80d0b0")
-    hills(106, 7, 128, .45, "#68c070")
+    if season == 4:                                    # far skyline
+        for i in range(16):
+            x, h = i * 32, (40, 24, 52, 32, 44, 20, 56, 36)[i % 8]
+            c.rect(x, 120 - h, x + 24 + (i % 2) * 8, 224, far if i % 2 else near)
+            for k in range(2):
+                c.rect(x + 6 + k * 10, 126 - h, x + 9 + k * 10, 130 - h, "#f8d860")
+    else:
+        hills(92, 12, 256, .1, far)
+        hills(106, 7, 128, .45, near)
     a = c.done()
-    a[120:] = (*rgb("#68c070"), 255)
+    a[120:] = (*rgb(near), 255)
     return a
 
 
@@ -647,34 +779,158 @@ def build_logo():
     return a
 
 
+# ==================================== overlay layer: weather and the menu
+def build_weather(kind):
+    """Repeating 128x128 pattern, three colors, tiled over the overlay layer."""
+    c = Cv(128, 128)
+    r = np.random.default_rng(11)
+    spots = [((i % 5) * 26 + r.integers(0, 14), (i // 5) * 26 + r.integers(0, 14)) for i in range(25)]
+    if kind == "rain":
+        pal = ("#d8f0f8", "#a0c8f0", "#78a0d8")
+        for i, (x, y) in enumerate(spots):
+            for ox in (0, -128):
+                for oy in (0, -128):
+                    c.line(x + 5 + ox, y + oy, x + ox, y + 12 + oy, 1.5, pal[i % 2])
+    elif kind == "leaves":
+        pal = ("#e04828", "#f8a030", "#a05020")
+        for i, (x, y) in enumerate(spots[::3]):
+            for ox in (0, -128):
+                for oy in (0, -128):
+                    t = rot(x + 4 + ox, y + 4 + oy, i * 50)
+                    c.tf = t
+                    c.ell(x + 4 + ox, y + 4 + oy, 4.6, 2.6, pal[i % 2])
+                    c.line(x - 2 + ox, y + 4 + oy, x + 7 + ox, y + 4 + oy, 1.1, pal[2])
+                    c.tf = None
+    else:
+        pal = ("#f8f8f8", "#d0e8f8", "#a8c8e8")
+        for i, (x, y) in enumerate(spots):
+            q = (1.1, 1.6, 2.4)[i % 3]
+            for ox in (0, -128):
+                for oy in (0, -128):
+                    c.ell(x + ox + 3, y + oy + 3, q, q, pal[0])
+                    if i % 3 == 2:
+                        c.rect(x + ox + 2, y + oy + 4.4, x + ox + 4.4, y + oy + 5.4, pal[1])
+    a = c.done()
+    return np.tile(a, (2, 2, 1)), [[None] + [rgb(p) for p in pal]]
+
+
+MENU_X = 46     # left edge of the first picture
+MENU_DX = 40
+MENU_Y = (15, 48, 80)
+PAPER = "#383868"
+MPAL = [(PAPER, WHITE, "#f870b0"), (PAPER, "#f8e040", "#f89020"), (PAPER, WHITE, "#78d0f8"), (PAPER, "#f8e040", WHITE)]
+
+
+def build_menu():
+    c = Cv(256, 256)
+    c.rect(0, 0, 256, 116, PAPER); c.rect(0, 113, 256, 116, MPAL[1][1])
+    y = MENU_Y[0] + 16
+    X = [MENU_X + 16 + MENU_DX * i for i in range(5)]
+    for k in range(5):                                 # flower in the rain
+        a = math.radians(k * 72 - 90)
+        c.ell(X[0] + 6.5 * math.cos(a), y + 6.5 * math.sin(a), 5, 5, "#f870b0")
+    c.ell(X[0], y, 4, 4, WHITE)
+    c.ell(X[1], y, 7.5, 7.5, "#f8e040")                # sun
+    for k in range(8):
+        a = math.radians(k * 45)
+        c.line(X[1] + 9 * math.cos(a), y + 9 * math.sin(a), X[1] + 13.5 * math.cos(a), y + 13.5 * math.sin(a), 2.6, "#f89020")
+    c.tf = rot(X[2], y, -40)                           # leaf
+    c.poly([(X[2] - 12, y), (X[2] - 4, y - 8), (X[2] + 6, y - 7), (X[2] + 13, y), (X[2] + 6, y + 7), (X[2] - 4, y + 8)], "#f89020")
+    c.line(X[2] - 14, y, X[2] + 9, y, 1.6, "#f8e040")
+    for k in (-4, 2):
+        c.line(X[2] + k, y, X[2] + k + 4, y - 4.5, 1.4, "#f8e040"); c.line(X[2] + k, y, X[2] + k + 4, y + 4.5, 1.4, "#f8e040")
+    for k in range(6):                                 # snowflake
+        c.tf = rot(X[3], y, k * 60)
+        c.line(X[3], y, X[3], y - 13, 2.4, WHITE)
+        c.line(X[3], y - 7, X[3] - 4, y - 11, 2, "#78d0f8"); c.line(X[3], y - 7, X[3] + 4, y - 11, 2, "#78d0f8")
+    c.tf = None
+    c.ell(X[4], y, 11.5, 11.5, "#f8e040"); c.ell(X[4] + 6, y - 4, 9.5, 9.5, PAPER)   # moon and star
+    c.star(X[4] + 7, y - 3, 5.5, WHITE)
+    y = MENU_Y[1] + 16                                 # paint pot between two arrows
+    c.rr(130, y - 6, 154, y + 13, 2, WHITE); c.rect(128, y - 8, 156, y - 4, WHITE)
+    c.rect(131, y - 1, 153, y + 7, "#78d0f8")
+    c.poly([(134, y - 8), (138, y - 8), (138, y + 3), (134, y + 3)], "#78d0f8")
+    c.line(147, y - 7, 160, y - 14, 3, WHITE)
+    c.poly([(104, y - 9), (104, y + 9), (92, y)], WHITE); c.poly([(180, y - 9), (180, y + 9), (192, y)], WHITE)
+    y = MENU_Y[2] + 16                                 # one, two, three stars
+    for n in range(3):
+        x0 = MENU_X + 24 + 64 * n
+        for k in range(n + 1):
+            c.star(x0 + (k - n / 2) * 15, y + .5, 8.4, "#f8e040", inner=.5)
+    a = c.done()
+    return a, [[None] + [rgb(p) for p in q] for q in MPAL]
+
+
+def draw_corner():
+    """Quarter of the menu's selection frame."""
+    c = Cv(16, 16)
+    c.rr(0, 0, 30, 30, 5, INK); c.rr(1, 1, 30, 30, 4, F["yellow"]); c.rr(4, 4, 30, 30, 2, INK)
+    c.rr(5, 5, 30, 30, 1, "#00f8f8")
+    c.rect(12, 0, 16, 16, "#00f8f8"); c.rect(0, 12, 16, 16, "#00f8f8")
+    a = c.done()
+    a[(a[:, :, :3] == rgb("#00f8f8")).all(-1)] = 0
+    return a
+
+
+TRUCKS = [GREEN,
+          dict(main="#3878e8", light="#80b8f8", dark="#2050a8", deep="#183070"),
+          dict(main="#e04038", light="#f88870", dark="#a02028", deep="#601018"),
+          dict(main="#f09020", light="#f8c860", dark="#b86010", deep="#704010"),
+          dict(main="#9858e0", light="#c8a0f8", dark="#6838a8", deep="#402068"),
+          dict(main="#f070a8", light="#f8b0d0", dark="#b84078", deep="#702048")]
+
+
+def truck_pal(n):
+    m = {rgb(GREEN[k]): rgb(TRUCKS[n][k]) for k in GREEN}
+    return [m.get(c, c) for c in PAL_TRUCK]
+
+
 # ================================================================= convert
 def main():
     def out(name, b):
         open(os.path.join(RES, name), "wb").write(b)
         return len(b)
 
-    street, prio = build_street()
-    sky = build_sky()
-    logo = build_logo()
-    save("street", street, 1); save("sky", sky, 2); save("logo", logo, 2)
+    street_info, sizes = [], []
+    for n, G_ in enumerate(SEASONS):
+        street, prio = build_street(n)
+        sky = build_sky(n)
+        pals, merged = fit_palettes([street, sky], 7)
+        bg1, map1, n1 = bg_convert(street, pals, 1, prio=prio)
+        bg2, map2, n2 = bg_convert(sky, pals, 1)
+        print(f"{G_['name']}: street tiles {n1}/768, sky tiles {n2}/256, palettes {len(pals)}/7, {merged} colors merged")
+        save(f"street_{G_['name']}", street, 1)
+        m = np.zeros((224, 1034, 4), np.uint8)
+        for i, x in enumerate((0, 900, 2000, 3584)):
+            v = np.zeros((224, 256, 4), np.uint8)
+            blit(v, sky, -(x // 8) % 256 - 256, 0); blit(v, sky, -(x // 8) % 256, 0); blit(v, street, -x, 0)
+            blit(v, draw_box(0), 56 - BOX_OX, 124 - BOX_OY); blit(v, draw_cab(), 56, 124)
+            m[:, i * 259:i * 259 + 256] = v
+        save(f"_look_{n}", m, 1)
+        assert n1 <= 768 and n2 <= 256
+        out(f"st{n}_bg1.pic", bg1); out(f"st{n}_bg2.pic", bg2)
+        m = np.zeros((WORLD_W // 8, 32), "<u2"); m[:, :28] = map1.T
+        assert out(f"st{n}_bg1.map", m.tobytes()) <= 0x8000
+        b2 = np.zeros((2, 32, 32), "<u2")
+        b2[0, :28], b2[1, :28] = map2[:, :32], map2[:, 32:]
+        out(f"st{n}_bg2.map", b2.tobytes())
+        out(f"st{n}.pal", b"".join(pal_bytes(p) for p in pals).ljust(224, b"\0"))
+        sizes.append((len(bg1), len(bg2)))
 
-    pals = pack_palettes(list(tile_sets(street)) + list(tile_sets(sky)), 7)
-    bg1, map1, n1 = bg_convert(street, pals, 1, prio=prio)
-    bg2, map2, n2 = bg_convert(sky, pals, 1)
-    lpal = [None, rgb(INK), rgb(LOGO[0]), rgb(LOGO[1])]
-    bg3, map3, n3 = bg_convert(logo, [lpal], 0, bpp=2)
-    print(f"street tiles {n1}/768, sky tiles {n2}/256, logo tiles {n3}/256, bg palettes {len(pals)}/7")
-    assert n1 <= 768 and n2 <= 256 and n3 <= 256
-    out("bg1.pic", bg1); out("bg2.pic", bg2); out("bg3.pic", bg3)
-    m = np.zeros((WORLD_W // 8, 32), "<u2"); m[:, :28] = map1.T
-    assert out("bg1.map", m.tobytes()) <= 0x8000
-    b2 = np.zeros((2, 32, 32), "<u2")
-    b2[0, :28], b2[1, :28] = map2[:, :32], map2[:, 32:]
-    out("bg2.map", b2.tobytes())
-    b3 = np.zeros((32, 32), "<u2"); b3[3:15] = np.where(map3, map3 | 0x2000, 0)
-    out("bg3.map", b3.tobytes())
-    bgpal = pal_bytes(lpal) + b"".join(pal_bytes(p) for p in pals)
-    out("bg.pal", bgpal.ljust(256, b"\0"))
+    # --- overlay layer pictures: title, menu, rain, leaves, snow
+    lg = np.zeros((256, 256, 4), np.uint8); lg[24:120] = build_logo()
+    lpal = [[None, rgb(INK), rgb(LOGO[0]), rgb(LOGO[1])]]
+    over = [("title", lg, lpal), ("menu", *build_menu())] + [(k, *build_weather(k)) for k in ("rain", "leaves", "snow")]
+    osize = []
+    for i, (name, img, pl) in enumerate(over):
+        save("over_" + name, img, 2)
+        bg3, map3, n3 = bg_convert(img, pl, 0, bpp=2)
+        print(f"overlay {name}: {n3}/256 tiles")
+        assert n3 <= 256
+        out(f"ov{i}.pic", bg3)
+        out(f"ov{i}.map", np.where(map3, map3 | (0 if name == "menu" else 0x2000), 0).astype("<u2").tobytes())
+        out(f"ov{i}.pal", b"".join(pal_bytes(p, 4) for p in pl).ljust(32, b"\0"))
+        osize.append(len(bg3))
 
     # --- sprites
     sheet = ObjSheet(reserve_rows=8)  # first 8 rows: streamed garbage box
@@ -694,8 +950,8 @@ def main():
         spr(f"HUB{i}", draw_hub(i * 30), PAL_TRUCK, 0)
     spr("BIN", draw_bin(), PAL_BIN, 1)
     spr("BIN_WIG", draw_bin(-9, lid=-14, happy=True), PAL_BIN, 1, flip=True)
-    spr("BIN_T1", draw_bin(-50, happy=True), PAL_BIN, 1)
-    spr("BIN_T2", draw_bin(-100, lid=-40, happy=True), PAL_BIN, 1)
+    spr("BIN_T1", draw_bin(-50, happy=True), PAL_BIN, 1, flip=True)
+    spr("BIN_T2", draw_bin(-100, lid=-40, happy=True), PAL_BIN, 1, flip=True)
     spr("BIN_T3", draw_bin(-150, lid=-75, happy=True), PAL_BIN, 1)
     spr("CLAW", draw_claw(), PAL_BIN, 1)
     spr("MAST", draw_mast(), PAL_BIN, 1)
@@ -713,8 +969,9 @@ def main():
     spr("PUFF", draw_puff(8), PAL_FX, 5)
     spr("BTN0", draw_button(False), PAL_FX, 5, prio=3)
     spr("BTN1", draw_button(True), PAL_FX, 5, prio=3)
-    spr("ARROW", draw_arrow(), PAL_FX, 5, prio=3)
+    spr("ARROW", draw_arrow(), PAL_FX, 5, prio=3, flip=True)
     spr("GLOW", draw_glow(15), PAL_FX, 5, prio=3, big=False)
+    spr("CORNER", draw_corner(), PAL_FX, 5, prio=3)
     spr("NOTE", draw_note(), PAL_FX, 5, prio=3)
     spr("HUDBIN", draw_hudbin(), PAL_BIN, 0, prio=3)  # palette added at run time
     for i in range(3):
@@ -744,15 +1001,31 @@ def main():
     opals = [PAL_TRUCK, PAL_BIN, car_pal(*CAR), car_pal("#f8c830", "#f8f0a0", "#c08018"), car_pal("#a868e8", "#d8b0f8", "#6838a8"),
              PAL_FX, PAL_GREY, PAL_KID]
     out("obj.pal", b"".join(pal_bytes(p) for p in opals))
+    out("truck.pal", b"".join(pal_bytes(truck_pal(n)) for n in range(len(TRUCKS))))
 
     with open(os.path.join(ROOT, "src", "gfx.asm"), "w") as f:
         f.write(';; Generated by tools/art.py. Do not edit.\n.include "hdr.asm"\n\n')
-        for sec, items in (("bg1tiles", ["bg1.pic"]), ("bg1map", ["bg1.map"]), ("bgmisc", ["bg2.pic", "bg3.pic", "bg2.map", "bg3.map", "bg.pal", "obj.pal"]),
-                           ("objtiles", ["obj.pic"]), ("boxtiles", ["box.pic"])):
+        secs = [("objtiles", ["obj.pic"]), ("boxtiles", ["box.pic"]), ("objpal", ["obj.pal", "truck.pal"])]
+        for n in range(len(SEASONS)):
+            secs += [(f"st{n}map", [f"st{n}_bg1.map"]), (f"st{n}tiles", [f"st{n}_bg1.pic"]), (f"st{n}sky", [f"st{n}_bg2.pic", f"st{n}_bg2.map", f"st{n}.pal"])]
+        secs += [(f"ov{i}", [f"ov{i}.pic", f"ov{i}.map", f"ov{i}.pal"]) for i in range(len(over))]
+        for sec, items in secs:
             f.write(f'.SECTION ".{sec}" SUPERFREE\n')
             for it in items:
                 f.write(f'{it.replace(".", "_")}: .INCBIN "res/{it}"\n')
             f.write(".ENDS\n\n")
+        # Copy lists for loadSet: source, bank, size, VRAM address ($FFxx = color xx).
+        row = lambda nm, size, dst: f"  .DW {nm}, :{nm}, {size}, ${dst:04X}\n"
+        sets = [[(f"st{n}_bg1_pic", a1, 0x2000), (f"st{n}_bg2_pic", a2, 0x5000), (f"st{n}_bg2_map", 4096, 0x6800), (f"st{n}_pal", 224, 0xFF10)]
+                for n, (a1, a2) in enumerate(sizes)]
+        sets += [[(f"ov{i}_pic", a1, 0x7000), (f"ov{i}_map", 2048, 0x7800), (f"ov{i}_pal", 32, 0xFF00)] for i, a1 in enumerate(osize)]
+        f.write('.SECTION ".loadsets" SUPERFREE\nloadSets:\n')
+        pos = 0
+        for q in sets:
+            f.write(f"  .DW {pos}\n")
+            pos += 8 * len(q) + 8
+        f.write("loadData:\n" + "".join("".join(row(*r) for r in q) + "  .DW 0, 0, 0, 0\n" for q in sets))
+        f.write("streetMaps:\n" + "".join(f"  .DW st{n}_bg1_map, :st{n}_bg1_map\n" for n in range(len(SEASONS))) + ".ENDS\n\n")
         f.write('.SECTION ".sprframes" SUPERFREE\nsprFrames:\n')
         pos, body = 0, ""
         for name, pcs in frames:
@@ -768,24 +1041,15 @@ def main():
             f.write(f"#define FR_{name} {i}\n")
         f.write(f"#define WORLD_W {WORLD_W}\n#define WORLD_COLS {WORLD_W // 8}\n#define PIT_X {PIT_X}\n")
         f.write(f"#define BIN_FIRST {BINS[0]}\n#define BIN_STEP {BINS[1] - BINS[0]}\n#define NKIDS {len(KIDS)}\n#define KID_FIRST {KIDS[0]}\n#define KID_STEP {KIDS[1] - KIDS[0]}\n")
-        f.write(f"#define BG1_SIZE {len(bg1)}\n#define BG2_SIZE {len(bg2)}\n#define BG3_SIZE {len(bg3)}\n")
-        for s in ("bg1_pic", "bg1_map", "bg2_pic", "bg3_pic", "bg2_map", "bg3_map", "bg_pal", "obj_pal", "obj_pic", "box_pic"):
+        for n, d in enumerate(SEASONS):
+            f.write(f"#define STREET_{d['name'].upper()} {n}\n")
+        f.write(f"#define NSTREETS {len(SEASONS)}\n#define NCOLORS {len(TRUCKS)}\n")
+        for i, o in enumerate(over):
+            f.write(f"#define OVER_{o[0].upper()} {i + len(SEASONS)}\n")
+        f.write(f"#define MENU_X {MENU_X}\n#define MENU_DX {MENU_DX}\n#define MENU_Y0 {MENU_Y[0]}\n#define MENU_Y1 {MENU_Y[1]}\n#define MENU_Y2 {MENU_Y[2]}\n")
+        for s in ("obj_pal", "obj_pic", "box_pic", "truck_pal"):
             f.write(f"extern char {s};\n")
         f.write("#endif\n")
-
-    # Mock-up of the finished screen for a quick look.
-    m = np.zeros((224, 256, 4), np.uint8)
-    cam = 300
-    blit(m, sky, -60, 0); blit(m, street, -cam, 0)
-    for fr, x, y in ((draw_car(), 200, 128), (draw_box(0), 44 - BOX_OX, 124 - BOX_OY), (draw_cab(), 44, 124), (draw_bin(happy=True), 180, 174), (draw_kid(1), 216, 104)):
-        blit(m, fr, x, y)
-    for x in (24, 103):
-        blit(m, draw_hub(0), 44 + x - 8, 124 + 44)
-    save("_mock", m)
-    m = np.zeros((224, 256, 4), np.uint8)
-    blit(m, sky, 0, 0); blit(m, street, -3584, 0)
-    blit(m, draw_pile(), 8, 160); blit(m, draw_box(40), 92 - BOX_OX, 124 - BOX_OY); blit(m, draw_cab(), 92, 124); blit(m, container(), 0, 176)
-    save("_mock2", m)
 
 
 main()

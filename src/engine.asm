@@ -135,8 +135,10 @@ sprEnd:
     plp
     rtl
 
-; Copies one 32-tile street column. A = source offset in bg1_map, X = VRAM address.
+; Copies one 32-tile street column. A = source offset in the street map, X = VRAM address.
 colCopy:
+    clc
+    adc.w mapOff
     sta.l $4302
     txa
     sta.l $2116
@@ -147,7 +149,7 @@ colCopy:
     sep #$20
     lda.b #$81              ; step down a column
     sta.l $2115
-    lda.b #:bg1_map
+    lda.w mapBank
     sta.l $4304
     lda.b #1
     sta.l $420B
@@ -158,14 +160,93 @@ colCopy:
 loadColumn:
     php
     rep #$30
+    phb
     phx
-    lda 9,s
+    pea $7e7e
+    plb
+    plb
+    lda 10,s
     tax
-    lda 7,s
-    clc
-    adc.w #bg1_map
+    lda 8,s
     jsr colCopy
     plx
+    plb
+    plp
+    rtl
+
+; void loadSet(u16 n) - forced blank only
+; Copies every block listed for a street or overlay picture (see gfx.asm).
+loadSet:
+    php
+    rep #$30
+    phx
+    lda 7,s
+    asl a
+    tax
+    lda.l loadSets,x
+    tax
+@block:
+    lda.l loadData+4,x
+    beq @end
+    sta.l $4305
+    lda.l loadData,x
+    sta.l $4302
+    lda.l loadData+2,x
+    sep #$20
+    sta.l $4304
+    lda.b #$80
+    sta.l $2115
+    rep #$20
+    lda.l loadData+6,x
+    cmp.w #$FF00
+    bcs @color
+    sta.l $2116
+    lda.w #$1801
+    bra @go
+@color:
+    sep #$20
+    sta.l $2121
+    rep #$20
+    lda.w #$2200
+@go:
+    sta.l $4300
+    sep #$20
+    lda.b #1
+    sta.l $420B
+    rep #$20
+    txa
+    clc
+    adc.w #8
+    tax
+    bra @block
+@end:
+    plx
+    plp
+    rtl
+
+; Screen layers from the top: 116 lines of panel and sprites, then everything.
+menuLines:
+    .db 116, $14, 1, $17, 0
+
+; void setStreetMap(u16 street)
+setStreetMap:
+    php
+    rep #$30
+    phb
+    phx
+    pea $7e7e
+    plb
+    plb
+    lda 8,s
+    asl a
+    asl a
+    tax
+    lda.l streetMaps,x
+    sta.w mapOff
+    lda.l streetMaps+2,x
+    sta.w mapBank
+    plx
+    plb
     plp
     rtl
 
@@ -201,16 +282,31 @@ vblankTransfer:
     beq +
     stz.w colVramR
     lda.w colSrcR
-    clc
-    adc.w #bg1_map
     jsr colCopy
 +   ldx.w colVramL
     beq +
     stz.w colVramL
     lda.w colSrcL
-    clc
-    adc.w #bg1_map
     jsr colCopy
++   lda.w palPend
+    beq +
+    stz.w palPend
+    lda.w palOffset         ; truck color: first sprite palette
+    clc
+    adc.w #truck_pal
+    sta.l $4302
+    lda.w #32
+    sta.l $4305
+    lda.w #$2200
+    sta.l $4300
+    sep #$20
+    lda.b #128
+    sta.l $2121
+    lda.b #:truck_pal
+    sta.l $4304
+    lda.b #1
+    sta.l $420B
+    rep #$20
 +   sep #$20
     lda.w camX
     sta.l $210D
@@ -220,10 +316,30 @@ vblankTransfer:
     sta.l $210F
     lda.w skyX+1
     sta.l $210F
-    lda.w logoY
+    lda.w overX
+    sta.l $2111
+    lda.w overX+1
+    sta.l $2111
+    lda.w overY
     sta.l $2112
-    lda.w logoY+1
+    lda.w overY+1
     sta.l $2112
+    lda.w layers
+    sta.l $212C
+    lda.w menuOn            ; the menu hides the street behind its panel,
+    beq +                   ; so its frames and arrow can sit on top
+    lda.b #$2C
+    sta.l $4361
+    lda.b #0
+    sta.l $4360
+    lda.b #:menuLines
+    sta.l $4364
+    rep #$20
+    lda.w #menuLines
+    sta.l $4362
+    sep #$20
+    lda.b #$40
++   sta.l $420C
     lda.w bright
     sta.l $2100
     rep #$20

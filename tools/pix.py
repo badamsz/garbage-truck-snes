@@ -133,13 +133,13 @@ def to_index(a, pal):
     return k
 
 
-def pack_palettes(sets, n, size=15):
+def pack_palettes(sets, n, size=15, tries=3000):
     """Greedy packing of per-tile color sets into n palettes."""
     sets = sorted({frozenset(s) for s in sets}, key=lambda s: (-len(s), sorted(s)))
     sets = [s for s in sets if not any(s < t for t in sets)]
     assert all(len(s) <= size for s in sets), "too many colors in one tile"
     rng = np.random.default_rng(1)
-    for attempt in range(3000):
+    for attempt in range(tries):
         order = list(sets) if attempt == 0 else [sets[i] for i in rng.permutation(len(sets))]
         pals = []
         while order:
@@ -160,6 +160,25 @@ def pack_palettes(sets, n, size=15):
         if not order:
             return [[None] + sorted(p) for p in pals]
     raise ValueError("too many background colors")
+
+
+def fit_palettes(imgs, n):
+    """Pack the pictures' colors into n palettes, merging the two most similar
+    colors (in place) as often as needed."""
+    merged = 0
+    while True:
+        sets = [t for im in imgs for t in tile_sets(im)]
+        try:
+            return pack_palettes(sets, n, tries=40), merged
+        except ValueError:
+            pass
+        cols = sorted(set().union(*sets))
+        use = {c: sum(c in t for t in sets) for c in cols}
+        _, a, b = min((sum((p - q) ** 2 for p, q in zip(a, b)), a, b) for i, a in enumerate(cols) for b in cols[i + 1:])
+        keep, drop = (a, b) if use[a] >= use[b] else (b, a)
+        for im in imgs:
+            im[(im[:, :, :3] == drop).all(-1) & (im[:, :, 3] > 0), :3] = keep
+        merged += 1
 
 
 def tile_sets(img):

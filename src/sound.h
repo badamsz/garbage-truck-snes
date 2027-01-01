@@ -11,10 +11,14 @@
 #define SFX_DING 6
 #define SFX_CHUG 7
 #define SFX_YAY 8
-#define NSFX 9
+#define SFX_SKID 9
+#define SFX_CAN 10
+#define SFX_WIND 11
+#define NSFX 12
 
 void soundInit(void);  /* slow; screen off */
 void sfx(u16 n);
 void musicStreet(void);
+void musicCozy(void);   /* winter and night */
 void musicParty(void);
 #endif

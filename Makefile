@@ -10,6 +10,9 @@ SMCONVFLAGS := -s -o $(SOUNDBANK) -V -b 5 -f
 # The header title must be exactly 21 characters, padded with spaces.
 ROMTITLE := GARBAGE TRUCK        # end of title
 
+ROMBANKS := 16
+ROMSIZE := 09
+
 include ${PVSNESLIB_HOME}/devkitsnes/snes_rules
 
 .PHONY: all clean test assets

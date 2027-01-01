@@ -69,8 +69,16 @@ def make_effects():
     x = t(.1)
     chug = fade(smooth(noise(len(x)), 9) * 1.6 * np.exp(-22 * x) + .6 * np.sin(2 * np.pi * 62 * x) * np.exp(-14 * x))
     yay = fade(seq([(i * .085, bell(fr, .5, 5)) for i, fr in enumerate((523.3, 659.3, 784, 1046.5, 1318.5))], .8))
+    x = t(.35)
+    skid = fade(smooth(noise(len(x)), 2) * (.6 + .4 * np.sin(2 * np.pi * 38 * x)) * np.linspace(1, .2, len(x)) +
+                .5 * np.sin(2 * np.pi * phase(620 - 300 * x)), .02, .12)
+    can = fade(seq([(0, clunk * 1.2), (.1, bell(430, .3, 12) * .6), (.16, clunk * .8), (.2, bell(610, .25, 14) * .5), (.29, clunk * .5),
+                    (.33, bell(520, .2, 16) * .35)], .55))
+    x = t(.7)
+    wind = fade(smooth(smooth(noise(len(x)), 7), 5) * np.sin(np.pi * x / .7) ** 2, .05, .1)
     return [(n, norm(v)) for n, v in (("horn", horn), ("beep", beep), ("whirr", whirr), ("crunch", crunch), ("clunk", clunk),
-                                      ("pop", pop), ("ding", ding), ("chug", chug), ("yay", yay))]
+                                      ("pop", pop), ("ding", ding), ("chug", chug), ("yay", yay),
+                                      ("skid", skid), ("can", can), ("wind", wind))]
 
 
 def norm(x, peak=.9):
@@ -147,12 +155,15 @@ TUNE_C = ["A5:1 -:1 A5:1 -:1 A5:1 B5:1 C6:2", "G5:1 -:1 G5:1 -:1 G5:1 A5:1 G5:2"
 PARTY_1 = ["C5:1 C5:1 C5:1 E5:1 G5:2 E5:1 G5:1", "C6:3 A5:1 F5:2 A5:2", "G5:1 E5:1 C5:1 E5:1 G5:2 G5:2", "G5:1 A5:1 B5:1 G5:1 D6:2 B5:2"]
 PARTY_2 = ["C6:3 G5:1 E5:2 G5:2", "A5:1 A5:1 C6:1 A5:1 F5:2 A5:2", "G5:1 F5:1 D5:1 F5:1 G5:2 B5:2", "C6:2 G5:2 C6:3 -:1"]
 
+COZY_1 = ["E5:3 C5:1 A4:2 C5:2", "F5:3 C5:1 A4:2 C5:2", "G5:3 E5:1 C5:2 E5:2", "D5:2 G5:2 B4:3 -:1"]
+COZY_2 = ["A5:3 E5:1 C5:2 E5:2", "A5:2 G5:1 F5:1 C5:3 -:1", "G5:2 E5:2 D5:2 E5:2", "C5:6 -:2"]
+
 
 def note(s):
     return N[s[0]] + 12 * int(s[1])
 
 
-def pattern(tune, chords, jump=None, party=False):
+def pattern(tune, chords, jump=None, party=False, soft=False):
     rows = [[] for _ in range(64)]
     add = lambda r, ch, n, i, v: rows[r].append([ch, n, i, v, 0, 0])
     for bar, line in enumerate(tune):
@@ -176,9 +187,9 @@ def pattern(tune, chords, jump=None, party=False):
             for c, nm in ((2, ch[1]), (3, ch[2])):
                 n = N[nm] + 48
                 add(b + k, c, n + (12 if n < 52 else 0), PLUCK, 34)
-        for k in (0, 8) if not party else (0, 4, 8, 12):
+        for k in (0,) if soft else (0, 8) if not party else (0, 4, 8, 12):
             add(b + k, 4, 60, KICK, 52)
-        for k in (4, 12):
+        for k in () if soft else (4, 12):
             add(b + k, 5, 60, SNARE, 30)
         for k in (2, 6, 10, 14):
             add(b + k, 5, 60, HAT, 18)
@@ -208,8 +219,9 @@ def make_song(path):
     ins = [("lead", 1, [(0, 40), (2, 64), (12, 44), (60, 30), (120, 0)]), ("pluck", 2, [(0, 64), (6, 30), (24, 0)]),
            ("bass", 3, [(0, 64), (10, 48), (40, 0)]), ("kick", 4, hold), ("snare", 5, hold), ("hat", 6, hold)]
     pats = [pattern(TUNE_A, "CFCG"), pattern(TUNE_A2, "CFGC"), pattern(TUNE_B, "AFCG"), pattern(TUNE_C, "FCDG"),
-            pattern(TUNE_A2, "CFGC", jump=0), pattern(PARTY_1, "CFCG", party=True), pattern(PARTY_2, "CFGC", jump=6, party=True)]
-    write_it(path, "Bin Day", samples, ins, pats, [0, 1, 2, 1, 3, 4, 5, 6])
+            pattern(TUNE_A2, "CFGC", jump=0), pattern(PARTY_1, "CFCG", party=True), pattern(PARTY_2, "CFGC", jump=6, party=True),
+            pattern(COZY_1, "AFCG", soft=True), pattern(COZY_2, "AFCC", jump=8, soft=True)]
+    write_it(path, "Bin Day", samples, ins, pats, [0, 1, 2, 1, 3, 4, 5, 6, 7, 8])
 
 
 def main():
