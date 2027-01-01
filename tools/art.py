@@ -28,9 +28,9 @@ def save(name, a, scale=3):
 # =================================================================== truck
 GREEN = dict(main="#30b048", light="#70e070", dark="#188038", deep="#105028")
 T = dict(**GREEN, grey="#b8c0c8", mid="#788090", dark2="#404858", glass="#68c0f0", shine="#c8f0f8",
-         amber="#f8a020", red="#e83838", skin="#f0b888")
+         amber="#f8a020", red="#e83838", skin="#f0b888", yellow="#f8d030")
 PAL_TRUCK = [None] + [rgb(c) for c in (INK, WHITE, T["grey"], T["mid"], T["dark2"], T["main"], T["light"], T["dark"],
-                                     T["deep"], T["glass"], T["shine"], T["amber"], T["red"], T["skin"])]
+                                     T["deep"], T["glass"], T["shine"], T["amber"], T["red"], T["skin"], T["yellow"])]
 
 
 def wheel(c, x, y):
@@ -102,7 +102,24 @@ SIDE, FRONT, REAR, FLOOR = range(4)                # FLOOR: the tipping-floor sc
 TRUCK_KINDS = ("side", "front", "rear", "floor")
 
 
-def draw_box(deg, kind=SIDE):
+def draw_side_arm(c, grabber):
+    """The side loader's arm folded against the truck, drawn in the truck's own colors."""
+    c.rect(70, -5, 80, 46, INK)                      # striped pole, taller than the truck
+    c.rect(71.4, -3.6, 78.6, 46, T["yellow"])
+    c.rect(76.4, -3.6, 78.6, 46, T["amber"])
+    for y in range(0, 46, 8):
+        c.rect(73, y, 76.6, y + 3, INK)
+    if grabber:
+        c.rect(62, 23, 88, 35, INK)
+        c.rect(63, 24.4, 87, 33.6, T["yellow"])
+        c.rect(63, 29.6, 87, 33.6, T["amber"])
+        for x in (60, 80):                           # its two hands
+            c.rr(x, 20, x + 9, 38, 2, INK)
+            c.rr(x + 1.4, 21.4, x + 7.6, 36.6, 1.4, T["yellow"])
+            c.rect(x + 2, 31, x + 7, 36, T["amber"])
+
+
+def draw_box(deg, kind=SIDE, grabber=True):
     """Garbage box. Returns an image whose origin is (-BOX_OX, -BOX_OY) from the truck's."""
     c = Cv(128, 128)
     t = rot(6, 46, -deg)
@@ -133,6 +150,8 @@ def draw_box(deg, kind=SIDE):
     c.rect(bx - 3, 22, bx - 1.4, 25, INK)
     c.rect(bx + 1.6, 22, bx + 3.2, 25, INK)
     c.poly([(bx - 3.5, 27), (bx + 3.7, 27), (bx + 2, 30), (bx - 1.8, 30)], T["red"])
+    if kind == SIDE:
+        draw_side_arm(c, grabber)
     px, py = (7, 9) if kind != REAR else (20, 4)     # tailgate hinge
     if deg:
         if kind == REAR:
@@ -1054,8 +1073,12 @@ def build_menu():
         for wx in (x - 12, x + 13):
             c.ell(wx, y + 8, 4, 4, PAPER); c.ell(wx, y + 8, 2.8, 2.8, WHITE)
         if n == 0:                                     # arm with a bin above
-            c.rect(x + 1, y - 7, x + 4, y + 4, WHITE)
-            c.rect(x - 2, y - 12, x + 7, y - 6, WHITE)
+            c.rect(x - 2, y - 7, x + 5, y + 7, PAPER); c.rect(x, y - 7, x + 3, y + 7, WHITE)
+            c.rect(x - 8, y - 9, x + 11, y - 6, WHITE)
+            for hx in (x - 8, x + 9):
+                c.rect(hx, y - 15, hx + 2, y - 6, WHITE)
+            c.poly([(x - 4, y - 14), (x + 7, y - 14), (x + 5, y - 10), (x - 2, y - 10)], "#f8e040")
+            c.rect(x - 5, y - 16, x + 8, y - 14, "#f8e040")
         elif n == 1:                                   # forks out in front
             c.line(x + 7, y - 6, x + 25, y - 6, 2, WHITE); c.line(x + 25, y - 6, x + 25, y + 6, 2, WHITE)
             c.line(x + 24, y + 6, x + 30, y + 6, 2, WHITE)
@@ -1162,10 +1185,12 @@ def sprites(kind):
     plan = [(deg, None) for deg in (0, 10, 20, 30, 40)]
     if kind == FRONT:
         plan += [(0, a) for a in LIFTS]
+    if kind == SIDE:
+        plan += [(0, None)]                            # pole only: the grabber is out working
     for n, (deg, lift) in enumerate(plan):
         sub = ObjSheet()
         sub.cells[8:] = 1
-        img = draw_box(deg, kind)
+        img = draw_box(deg, kind, grabber=n < 5)
         save(f"box_{TRUCK_KINDS[kind]}{n}", img)
         ys, xs = np.where(img[:, :, 3] > 0)
         x0 = xs.min()

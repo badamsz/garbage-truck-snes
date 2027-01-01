@@ -66,16 +66,17 @@ def box():
     """Box front, in the landscape shape of North American SNES boxes."""
     w, h = 304, 226
     a = scene(1, w, h, 16, 158)
-    logo = art.build_logo()
-    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):  # thin light rim so the letters stand out
-        m = np.zeros_like(logo); m[logo[:, :, 3] > 0] = (*rgb("#f8f8f8"), 255)
-        blit(a, m, (w - 256) // 2 + dx, 2 + dy)
-    blit(a, logo, (w - 256) // 2, 2)
     big = grow(truck(), 2)
     ys, xs = np.where(big[:, :, 3] > 0)
     big = big[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     shade = Cv(w, h); shade.ell(138, 215, 122, 6, "#383848"); blit(a, shade.done(), 0, 0)
     blit(a, big, 10, 216 - big.shape[0])
+    # the title goes in front of the truck's arm
+    logo = art.build_logo()
+    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):  # thin light rim so the letters stand out
+        m = np.zeros_like(logo); m[logo[:, :, 3] > 0] = (*rgb("#f8f8f8"), 255)
+        blit(a, m, (w - 256) // 2 + dx, 2 + dy)
+    blit(a, logo, (w - 256) // 2, 2)
     blit(a, grow(art.draw_bin(0, lid=-30, happy=True), 2), 238, 155)
     for x, y in ((262, 136), (281, 146), (276, 120)):
         blit(a, art.draw_star(7), x, y)

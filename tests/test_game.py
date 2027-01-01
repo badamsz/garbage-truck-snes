@@ -394,6 +394,25 @@ def floor(**k):
     return g
 
 
+def test_side_arm_folds_on_the_truck():
+    """The grabber shows on the truck while driving, and leaves it to work."""
+    g = Game()
+    g.run(60, "RIGHT")
+    assert g.u16("boxFrame") == 0
+    im = np.asarray(g.image().convert("RGB")).astype(int)
+    x = g.x - g.s16("camX")
+    k = im.shape[1] // 256
+    arm = im[(124 + 21) * k:(124 + 36) * k, (x + 61) * k:(x + 87) * k]
+    yellow = (arm[..., 0] > 200) & (arm[..., 1] > 130) & (arm[..., 2] < 90)
+    assert yellow.mean() > .4, yellow.mean()
+    g.go_to_bin()
+    g.tap("A")
+    g.until(lambda: g.u16("pickT") == 60)
+    assert g.u16("boxFrame") == 5
+    g.until(lambda: g.state == DRIVE)
+    assert g.u16("boxFrame") == 0, "folded again"
+
+
 def test_floor_can_be_skipped():
     g = floor()
     n = g.u16("trLeft")

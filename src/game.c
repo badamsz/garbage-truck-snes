@@ -54,6 +54,7 @@ static const s16 stopTab[3] = {134, 182, 134};      /* where a car waits while i
 static const s16 liftX[NLIFT] = LIFT_X;             /* dumpster on the turning arm */
 static const s16 liftY[NLIFT] = LIFT_Y;
 #define POSE_LIFT 5     /* first arm picture, after the five of the tipping box */
+#define POSE_OUT 5      /* side loader: its grabber is not folded on the truck */
 
 /* shared with engine.asm */
 s16 sprX, sprY;
@@ -722,6 +723,8 @@ static void knockUpdate(void)
     }
     if (truck == TRUCK_FRONT)
         setPose((knockT > 6 && knockT < 44) ? POSE_LIFT : 0);
+    if (truck == TRUCK_SIDE)
+        setPose((knockT < K_HIT + 14) ? POSE_OUT : 0);
     if (knockT == K_UP)
         sfx(SFX_POP);
     if (knockT >= K_END)
@@ -750,6 +753,8 @@ static void pickUpdate(void)
     pickT++;
     if (truck == TRUCK_FRONT)
         setPose((pickT > 8 && pickT < A_DOWN + 14) ? POSE_LIFT + liftStep() : 0);
+    if (truck == TRUCK_SIDE)
+        setPose((pickT < A_END - 3) ? POSE_OUT : 0);
     if (pickT == 1 || pickT == A_REACH + 1 || pickT == A_UNTIP)
         sfx((truck == TRUCK_REAR) ? SFX_POP : SFX_WHIRR);
     if (pickT == A_REACH)
@@ -1630,7 +1635,7 @@ void gameDraw(void)
     drawParticles();
 
     /* lights: honking, backing up or working */
-    if (roomy && ((honkTimer & 4) || (beepT > 17) || ((state == ST_PICK || state == ST_TIP) && (frame & 16))) && boxFrame < POSE_LIFT)
+    if (roomy && ((honkTimer & 4) || (beepT > 17) || ((state == ST_PICK || state == ST_TIP) && (frame & 16))) && (truck != TRUCK_FRONT || boxFrame < POSE_LIFT))
         at(tx + 89, TRUCK_Y - 7, FR_GLOW);
     if (roomy && ((honkTimer & 4) || (street == STREET_NIGHT && nearBin < 0)) && (state == ST_DRIVE || state == ST_TITLE))
         at(tx + 107, TRUCK_Y + 31, FR_GLOW);
