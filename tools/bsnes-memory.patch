@@ -1,0 +1,36 @@
+diff --git a/bsnes/sfc/cpu/cpu.cpp b/bsnes/sfc/cpu/cpu.cpp
+index b6fec16..25b2c8e 100644
+--- a/bsnes/sfc/cpu/cpu.cpp
++++ b/bsnes/sfc/cpu/cpu.cpp
+@@ -121,3 +121,6 @@ auto CPU::power(bool reset) -> void {
+ }
+ 
+ }
++
++// Lets the test harness read work RAM.
++extern "C" void *bsnes_wram() { return SuperFamicom::cpu.wram; }
+diff --git a/bsnes/target-libretro/libretro.cpp b/bsnes/target-libretro/libretro.cpp
+index 614c314..5042619 100644
+--- a/bsnes/target-libretro/libretro.cpp
++++ b/bsnes/target-libretro/libretro.cpp
+@@ -4,6 +4,7 @@
+ #include <emulator/emulator.hpp>
+ #include <sfc/interface/interface.hpp>
+ #include "program.h"
++extern "C" void *bsnes_wram();
+ 
+ retro_environment_t environ_cb;
+ retro_video_refresh_t video_cb;
+@@ -1043,10 +1044,12 @@ unsigned retro_get_region()
+ // Rely on higan to load and save SRAM until there is really compelling reason not to.
+ void *retro_get_memory_data(unsigned id)
+ {
++	if (id == 2) return bsnes_wram();
+ 	return nullptr;
+ }
+ 
+ size_t retro_get_memory_size(unsigned id)
+ {
++	if (id == 2) return 0x20000;
+ 	return 0;
+ }

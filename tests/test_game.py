@@ -1,0 +1,368 @@
+"""Plays the ROM in emulators and checks what happens.
+
+    python3 tests/test_game.py            every test, both emulator cores
+    python3 tests/test_game.py NAME CORE  one test
+"""
+import os, random, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from emu import Emu
+import numpy as np
+
+TITLE, DRIVE, PICK, TIP, PARTY, FADE = range(6)
+CORE = "bsnes"
+
+
+class Game(Emu):
+    def __init__(self, start=True):
+        super().__init__(core=CORE)
+        self.worst = (0, 0)
+        for _ in range(300):
+            self.run(1)
+            if self.booted():
+                break
+        self.run(30)
+        self.lag0 = self.u16("lag_frame_counter")
+        if start:
+            self.tap("START")
+            assert self.state == DRIVE
+
+    def booted(self):
+        return self.u16("frame") in range(2, 30) and self.u16("bright") == 15
+
+    state = property(lambda s: s.u16("state"))
+    x = property(lambda s: s.s16("truckX"))
+    bins = property(lambda s: s.u16("binCount"))
+
+    def until(self, cond, *buttons, limit=1500):
+        for _ in range(limit):
+            if cond():
+                return
+            self.run(1, *buttons)
+        raise AssertionError(f"timed out: state {self.state} x {self.x} bins {self.bins}")
+
+    def go_to_bin(self):
+        self.until(lambda: self.s16("nearBin") >= 0, "RIGHT")
+
+    def collect(self, button="A"):
+        n = self.bins
+        self.go_to_bin()
+        self.tap(button)
+        assert self.state == PICK
+        self.until(lambda: self.state == DRIVE)
+        assert self.bins == n + 1
+
+    def go_to_dump(self):
+        self.until(lambda: self.state == TIP, "RIGHT", limit=3000)
+
+    def tip_out(self):
+        self.until(lambda: self.state == PARTY, "B")
+
+    def sprite_load(self):
+        """Worst (sprites, tiles) on any line, as the console counts them."""
+        m, a = self.peek(self.addr("oamMemory"), 544), 0
+        spr, til = [0] * 240, [0] * 240
+        for i in range(128):
+            x, y = m[a + i * 4], m[a + i * 4 + 1]
+            hi = m[a + 512 + i // 4] >> (i % 4 * 2)
+            x -= (hi & 1) << 8
+            size = 32 if hi & 2 else 16
+            if x <= -size:
+                continue
+            cols = sum(1 for c in range(0, size, 8) if -8 < x + c < 256)
+            for l in range(y, y + size):
+                if l % 256 < 224:
+                    spr[l % 256] += 1
+                    til[l % 256] += cols
+        self.line = til.index(max(til))
+        return max(spr), max(til)
+
+    def watch(self, n, *buttons):
+        for _ in range(n):
+            self.run(1, *buttons)
+            s, t = self.sprite_load()
+            if t > self.worst[1] or s > self.worst[0]:
+                self.worst = (max(s, self.worst[0]), max(t, self.worst[1]))
+                if t > 34 or s > 32:
+                    print("over limit:", s, t, "line", self.line, "state", self.state, "pick", self.u16("pickT"), "tip", self.s16("tip"), "car", self.u16("carOn"), "honk", self.u16("honkTimer"))
+
+
+# --------------------------------------------------------------------- tests
+def test_header():
+    d = open(os.path.join(ROOT, "garbagetruck.sfc"), "rb").read()
+    h = d[0x7FC0:0x8000]
+    assert len(d) == 262144
+    assert h[:21] == b"GARBAGE TRUCK".ljust(21), h[:21]
+    assert h[0x15] == 0x20 and h[0x16] == 0 and h[0x17] == 8 and h[0x18] == 0
+    assert h[0x19] == 1, "North America"
+    comp, ck = int.from_bytes(h[0x1C:0x1E], "little"), int.from_bytes(h[0x1E:0x20], "little")
+    assert comp ^ ck == 0xFFFF and sum(d) & 0xFFFF == ck
+
+
+def test_boots_clean():
+    g = Game(start=False)
+    assert g.state == TITLE and g.x == 20
+    for v in ("honkTimer", "waveT", "beepT", "hudPop", "binCount", "rounds", "pNext"):
+        assert g.u16(v) == 0, v
+    assert len(g.image().getcolors(60000)) > 20
+
+
+def test_any_button_starts():
+    g = Game(start=False)
+    g.run(60)
+    g.tap("B")
+    assert g.state == DRIVE
+
+
+def test_drive_and_reverse():
+    g = Game()
+    g.run(60, "RIGHT")
+    a = g.x
+    assert a > 60
+    g.run(60)
+    a = g.x
+    g.run(1)
+    assert g.x == a, "coasts to a stop"
+    g.run(60, "LEFT")
+    assert g.x < a - 20
+
+
+def test_street_ends():
+    g = Game()
+    g.run(200, "LEFT")
+    assert g.x == 20 and g.s16("camX") == 0
+    g.go_to_dump()
+    g.run(200, "RIGHT")
+    assert g.x == 3676 and g.s16("camX") == 3840 - 256
+    g.run(100, "LEFT")
+    assert g.x == 3676
+
+
+def test_every_button_collects():
+    g = Game()
+    for b in "ABXY":
+        g.collect(b)
+
+
+def test_held_button_collects():
+    g = Game()
+    g.until(lambda: g.bins == 2, "RIGHT", "A", limit=2500)
+
+
+def test_edges_of_reach():
+    g = Game()
+    g.go_to_bin()
+    g.tap("A")
+    g.until(lambda: g.state == DRIVE)
+    assert g.x + 75 == g.s16("binX", 0), "truck lined up"
+    g.until(lambda: g.s16("nearBin") == 1, "RIGHT")
+    g.until(lambda: g.s16("nearBin") < 0, "RIGHT")     # drive past it
+    g.run(40)
+    g.until(lambda: g.s16("nearBin") == 1, "LEFT")     # and back up to it
+    g.tap("Y")
+    g.until(lambda: g.state == DRIVE)
+    assert g.bins == 2
+
+
+def test_press_away_from_bin():
+    g = Game()
+    for b in "ABXY":
+        g.tap(b)
+    assert g.state == DRIVE and g.bins == 0
+
+
+def test_honk_any_time():
+    g = Game(start=False)
+    g.run(30)
+    g.tap("L")
+    assert g.u16("honkTimer") > 0 and g.state == TITLE
+    g.tap("START")
+    g.run(60)
+    g.tap("R")
+    assert g.u16("honkTimer") > 0
+    g.go_to_bin()
+    g.tap("A")
+    g.run(40)
+    g.tap("L")
+    assert g.u16("honkTimer") > 0 and g.state == PICK
+
+
+def test_full_round_and_next():
+    g = Game()
+    for i in range(8):
+        g.collect("ABXY"[i % 4])
+    g.go_to_dump()
+    g.tip_out()
+    assert g.s16("pileH") == 30
+    g.run(300, "B")                                    # still holding
+    assert g.state == PARTY, "held button must not skip the party"
+    g.run(10)
+    g.tap("A")
+    g.until(lambda: g.state == DRIVE)
+    g.run(40)
+    assert g.bins == 0 and g.x == 20 and g.u16("bright") == 15
+    assert all(g.u16("binDone", i) == 0 for i in range(8))
+    g.collect()
+
+
+def test_skip_every_bin():
+    g = Game()
+    g.go_to_dump()
+    assert g.bins == 0
+    g.tip_out()
+    assert g.s16("pileH") > 0
+
+
+def test_let_go_while_tipping():
+    g = Game()
+    g.go_to_dump()
+    g.run(40)
+    last = 0
+    for _ in range(40):
+        g.run(5, "A")
+        a = g.s16("tip")
+        g.run(7)
+        if g.state == PARTY:
+            return
+        assert g.s16("tip") >= a >= last
+        last = a
+    g.until(lambda: g.state == PARTY, "A")
+
+
+def test_early_party_press_ignored():
+    g = Game()
+    g.go_to_dump()
+    g.tip_out()
+    g.run(20)
+    g.tap("A")
+    g.run(60)
+    assert g.state == PARTY
+
+
+def test_cars_come_and_wait():
+    g = Game()
+    g.run(120, "RIGHT")
+    seen = waited = 0
+    random.seed(4)
+    for i in range(8):
+        g.go_to_bin()
+        for _ in range(900):                           # wait here for a car to come near
+            g.run(1)
+            if g.u16("carOn") and g.s16("carX") > g.x + 150:
+                seen += 1
+                break
+        g.tap("A")
+        while g.state == PICK:
+            g.run(1)
+            waited += g.u16("carWait")
+        if waited:
+            break
+    assert seen and waited, (seen, waited)
+    g.until(lambda: not g.u16("carOn"))                # and it drives on afterwards
+
+
+def test_no_slowdown_or_sprite_overload():
+    g = Game()
+    for i in range(8):
+        while g.s16("nearBin") < 0:
+            g.watch(1, "RIGHT", *(["L"] if g.frames % 50 < 3 else []))
+        g.watch(3, "A")
+        while g.state == PICK:
+            g.watch(1, *(["R"] if g.frames % 50 < 3 else []))
+    while g.state != PARTY:
+        g.watch(1, *(["RIGHT"] if g.state == DRIVE else ["B"]), *(["L"] if g.frames % 50 < 3 else []))
+    g.watch(400, )
+    g.watch(60, "L")
+    print("worst line: %d sprites, %d tiles; lag %d" % (*g.worst, g.u16("lag_frame_counter") - g.lag0))
+    assert g.worst[0] <= 32 and g.worst[1] <= 34
+    assert g.u16("lag_frame_counter") == g.lag0
+
+
+def test_mashing():
+    """Three minutes of a small child with a controller, then finish the round."""
+    g = Game(start=False)
+    r = random.Random(7)
+    allb = ["A", "B", "X", "Y", "L", "R", "START", "SELECT", "UP", "DOWN", "LEFT", "RIGHT", "RIGHT"]
+    for _ in range(700):
+        g.run(r.randint(1, 30), *r.sample(allb, r.randint(0, 5)))
+        assert g.state <= FADE and 20 <= g.x <= 3676 and g.bins <= 8
+    f = g.u16("frame")
+    g.run(10)
+    assert g.u16("frame") == (f + 10) & 0xFFFF, "still running"
+    if g.state in (PARTY, FADE):
+        g.run(300)
+        g.tap("A")
+        g.until(lambda: g.state == DRIVE)
+    g.until(lambda: g.state in (TIP, PARTY), "RIGHT", "A", limit=6000)
+    g.until(lambda: g.state == PARTY, "B")
+
+
+def melody(a, n, start=None, step=.24, rate=48000):
+    """Note names of the loudest pitch in each of n eighth notes."""
+    m = a[:, 0].astype(float)
+    on = int(np.argmax(np.abs(m) > 300))
+    out = []
+    for i in range(n):
+        x = m[on + int(i * step * rate) + 1500:][:7500]
+        sp, f = np.abs(np.fft.rfft(x * np.hanning(len(x)), 65536)), np.fft.rfftfreq(65536, 1 / rate)
+        k = (f > 250) & (f < 1100)
+        p = int(round(69 + 12 * np.log2(f[k][sp[k].argmax()] / 440)))
+        out.append("C C# D D# E F F# G G# A A# B".split()[p % 12])
+    return " ".join(out)
+
+
+def test_sound():
+    if CORE != "bsnes":
+        return                                         # the other core uses a different sample rate
+    g = Game(start=False)
+    g.take_audio()
+    g.run(560)
+    a = g.take_audio()
+    assert np.abs(a).max() > 3000
+    # The song starts again at the next round, which gives a clean first note.
+    g.tap("START")
+    g.go_to_dump()
+    g.tip_out()
+    g.take_audio()
+    g.run(200, "L")
+    a = g.take_audio()
+    assert 5000 < np.abs(a).max() < 32000, "loud enough, not clipping"
+    g.tap("A")
+    g.until(lambda: g.state == DRIVE)
+    g.take_audio()
+    g.run(300)
+    notes = melody(g.take_audio(), 16)
+    print(notes)
+    assert notes.startswith("E E G G A A G G F F A A C C A A"), notes
+
+
+TESTS = [n for n in list(globals()) if n.startswith("test_")]
+
+
+def main():
+    global CORE
+    if len(sys.argv) == 3:
+        CORE = sys.argv[2]
+        globals()[sys.argv[1]]()
+        return
+    jobs = [(t, c) for t in TESTS for c in (("bsnes", "snes9x") if t != "test_header" else ("bsnes",))]
+
+    def one(j):
+        p = subprocess.run([sys.executable, __file__, *j], capture_output=True, text=True)
+        return j, p
+    bad = 0
+    with ThreadPoolExecutor(os.cpu_count()) as ex:
+        for (t, c), p in ex.map(one, jobs):
+            out = [l for l in p.stdout.splitlines() if "Map_" not in l]
+            print("ok  " if p.returncode == 0 else "FAIL", c.ljust(7), t, " | ".join(out[-3:]), flush=True)
+            if p.returncode:
+                bad += 1
+                print("     ", (p.stderr.strip().splitlines() or ["crashed"])[-1])
+    print(f"{len(jobs) - bad}/{len(jobs)} passed")
+    sys.exit(bad > 0)
+
+
+if __name__ == "__main__":
+    main()

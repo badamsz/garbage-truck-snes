@@ -8,3 +8,4 @@ linkfile
 hdr.asm
 __pycache__/
 /build/
+res/soundbank.*
