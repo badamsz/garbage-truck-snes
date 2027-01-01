@@ -1,7 +1,7 @@
   <game>
     <path>./Garbage Truck.sfc</path>
     <name>Garbage Truck</name>
-    <desc>Drive the garbage truck down the street, empty every bin and tip out the load at the recycling centre. Then it's party time! Five streets to clean up: spring rain, summer sun, autumn wind, winter snow and the city at night. Pick your truck's color and one, two or three stars of challenge. There is nothing to read and no way to lose.</desc>
+    <desc>Drive the garbage truck down the street, empty every bin and tip out the load at the recycling centre. Then it's party time! Three trucks: a side loader with a grabber, a front loader that lifts dumpsters over the cab, and a rear loader with a helper on the back. Push the trash into the pit with the wheel loader, too. Five streets to clean up: spring rain, summer sun, autumn wind, winter snow and the city at night. Pick your truck's color and one, two or three stars of challenge. There is nothing to read and no way to lose.</desc>
     <image>./media/screenshot/Garbage Truck.png</image>
     <boxart2d>./media/boxart/Garbage Truck.png</boxart2d>
     <screenshot>./media/screenshot/Garbage Truck.png</screenshot>

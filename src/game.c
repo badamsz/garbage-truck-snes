@@ -811,7 +811,8 @@ static void tipUpdate(void)
     setBox();
     if (tip >= 80 && pileH < pileMax && (tip >= TIP_MAX || (held & BTN_MAIN)))
     {
-        if ((tipT & 7) == 0)
+        /* the forks leave room for fewer pieces at once (sprites per line) */
+        if ((tipT & 7) == 0 && (truck != TRUCK_FRONT || (tipT & 8)))
         {
             part(truckX - 8, 160, -10 - (s16)(rnd() & 31), -12, FR_TRASH0 + ((tipT >> 3) % 5), 60, 3, 170 - pileH);
             sfx(SFX_POP);
@@ -1011,7 +1012,7 @@ static void floorUpdate(void)
         if (trOn[i] > 1)
         {   /* over the edge */
             trOn[i]++;
-            trX[i]++;
+            trX[i]++;       /* tumbles as a smaller piece */
             trY[i] += trOn[i] >> 2;
             if (trOn[i] > 20)
             {
@@ -1034,6 +1035,7 @@ static void floorUpdate(void)
         if (trX[i] >= PIT_EDGE - 4)
         {
             trOn[i] = 2;
+            trX[i] += 12;
             floorQuiet = 0;
             sfx(SFX_DING);
             part(trX[i] + 4, trY[i] - 6, 6, -20, FR_STAR_S, 24, 2, 300);
@@ -1064,14 +1066,14 @@ static void drawTrash(u16 front)
                 continue;
             x += (i & 3) << 1;
         }
-        at(x, trY[i], FR_HEAP0 + i % 3);
+        at(x, trY[i], (trOn[i] == 1) ? FR_HEAP0 + i % 3 : FR_TRASH0 + i % 5);
     }
 }
 
 static void drawFloor(void)
 {
     u16 i;
-    if (floorT < 200 || idle >= IDLE_HINT - 120)
+    if ((floorT < 200 && ldV == 0) || idle >= IDLE_HINT - 120)
     {   /* show where to push */
         for (i = 0; i < NTRASH; i++)
         {
@@ -1088,7 +1090,7 @@ static void drawFloor(void)
     at(ldX + 29, ldY + 29, FR_HUB0 + (hubPh & 3));
     at(ldX, ldY, FR_LOADER);
     drawTrash(0);
-    at(8, 82, (floorEnd && (frame & 8)) ? FR_HELP3 : FR_HELP0);
+    at(186, 82, (floorEnd && (frame & 8)) ? FR_HELP3 : FR_HELP0_L);
 }
 
 /* --------------------------------------------------------------- menu */
@@ -1605,7 +1607,7 @@ void gameDraw(void)
     }
     tx = truckX - camX;
     d = carX - truckX;
-    roomy = (!carOn || (state != ST_PICK && state != ST_KNOCK && (d < -64 || d > 136)));
+    roomy = (!carOn || (state != ST_PICK && state != ST_KNOCK && truck != TRUCK_FRONT && (d < -64 || d > 136)));
 
     sprAttr = 0;
     if (state == ST_TITLE)
@@ -1628,7 +1630,7 @@ void gameDraw(void)
     drawParticles();
 
     /* lights: honking, backing up or working */
-    if (roomy && ((honkTimer & 4) || (beepT > 17) || ((state == ST_PICK || state == ST_TIP) && (frame & 16))))
+    if (roomy && ((honkTimer & 4) || (beepT > 17) || ((state == ST_PICK || state == ST_TIP) && (frame & 16))) && boxFrame < POSE_LIFT)
         at(tx + 89, TRUCK_Y - 7, FR_GLOW);
     if (roomy && ((honkTimer & 4) || (street == STREET_NIGHT && nearBin < 0)) && (state == ST_DRIVE || state == ST_TITLE))
         at(tx + 107, TRUCK_Y + 31, FR_GLOW);

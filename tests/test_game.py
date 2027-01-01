@@ -22,6 +22,7 @@ class Game(Emu):
         super().__init__(core=CORE)
         self.worst = (0, 0)
         self.lag = 0
+        self.was = TITLE
         for _ in range(300):
             self.run(1)
             if self.booted():
@@ -131,7 +132,8 @@ class Game(Emu):
 
     def watch(self, n, *buttons):
         for _ in range(n):
-            before, loading = self.u16("lag_frame_counter"), self.state == FADE
+            before, loading = self.u16("lag_frame_counter"), self.was == FADE
+            self.was = self.state
             self.run(1, *buttons)
             if not loading:                            # new scenes load with the screen off
                 self.lag += self.u16("lag_frame_counter") - before

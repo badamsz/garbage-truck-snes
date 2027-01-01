@@ -181,7 +181,7 @@ def draw_arm(deg, rest=False):
         c.line(133, 45, 137, 45, 3, T["mid"])
     else:
         c.line(132, 36, 132, 70, 5, T["amber"])
-        c.line(132, 71, 160, 71, 3, T["grey"])
+        c.line(132, 71, 148, 71, 3, T["grey"])             # the rest is behind the dumpster
     c.line(px + 4, py - 1.4, 130, 34.8, 1, WHITE)
     c.ell(132, 36, 3.6, 3.6, T["amber"]); c.ell(132, 36, 1.4, 1.4, T["dark2"])
     c.ell(px, py, 4.4, 4.4, T["mid"]); c.ell(px, py, 1.8, 1.8, WHITE)
@@ -1176,10 +1176,12 @@ def sprites(kind):
         if kind == FRONT:
             a = fork if lift is None else draw_arm(lift)
             save(f"arm{n}", a)
-            # Cut on the grid that needs the fewest pieces.
-            best = min(((sum(a[y:y + 16, x:x + 16, 3].any() for y in range(oy, a.shape[0], 16) for x in range(ox, a.shape[1], 16)), ox, oy)
-                        for ox in range(16) for oy in range(16) if not a[:oy, :, 3].any() and not a[:, :ox, 3].any()))
-            _, ox, oy = best
+            # Cut on the grid with the fewest pieces side by side, then the fewest in all.
+            def cost(ox, oy):
+                rows = [sum(a[y:y + 16, x:x + 16, 3].any() for x in range(ox, a.shape[1], 16)) for y in range(oy, a.shape[0], 16)]
+                return max(4, *rows), sum(rows), ox, oy
+            best = min(cost(ox, oy) for ox in range(16) for oy in range(16) if not a[:oy, :, 3].any() and not a[:, :ox, 3].any())
+            _, _, ox, oy = best
             arm = [(int(x + ox) - ARM_OX, int(y + oy) - ARM_OY, t | 2 << 12, s) for x, y, t, s in sub.add(to_index(a[oy:, ox:], PAL_TRUCK), big=False)]
         lists.append((box, arm))
         poses.append(sub.data()[:4096])
