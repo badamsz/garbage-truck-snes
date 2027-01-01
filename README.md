@@ -6,6 +6,8 @@ A SNES game for a 4-5 year old. Drive the truck, empty eight bins, tip the load
 out at the recycling centre, have a party, go on to the next street. You can't
 lose, and there is nothing to read.
 
+<p align="center"><img src="docs/img/play.gif" width="512" alt="The truck drives up to a bin, and its arm lifts the bin and empties it"></p>
+
 `garbagetruck.sfc` is the finished game.
 
 | | |
@@ -97,6 +99,7 @@ Pillow, numpy). Results are checked in; run `make assets` after changing them.
 
 After a rebuild, `python3 tools/zaparoo.py` refreshes `mister/` and the pictures
 on this page. It needs the bsnes test core described below.
+`python3 tools/preview.py` records the moving one at the top.
 
 ## Testing
 
