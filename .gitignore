@@ -1,0 +1,10 @@
+*.obj
+*.ps
+*.asp
+*.log
+*.sym
+*.symfull
+linkfile
+hdr.asm
+__pycache__/
+/build/
