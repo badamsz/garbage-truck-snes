@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Garbage Truck</title>
+<meta name="claude:search" content="Garbage Truck, a playable Super Nintendo (SNES) driving game for small children, running in the browser. Drive a garbage truck down the street, empty the bins, tip out the load and have a party. A bright cartoon street with a big game screen and large colored buttons.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A SNES game for small children, playable in the browser.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+html{height:100%}
+body{margin:0;min-height:100%;color-scheme:light;color:#181830;background:linear-gradient(#4cb0ff 0 62vh,#585f78 62vh);font:500 17px/1.45 "Baloo 2",ui-rounded,"Trebuchet MS",sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px;gap:14px}
+main{width:min(100%,820px,calc((100vh - 200px)*8/7));min-width:min(100%,300px)}
+#box{position:relative;aspect-ratio:8/7;border:8px solid #181830;border-radius:20px;overflow:hidden;background:#181830}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+#play{position:absolute;inset:0;width:100%;border:0;padding:0;cursor:pointer;background:none;color:#fff;font-family:inherit;font-weight:700;font-size:clamp(22px,5vw,34px);line-height:1;display:flex;align-items:center;justify-content:flex-end;gap:16px;flex-direction:row-reverse;padding:38% 7% 0 0;justify-content:flex-start}
+#play[hidden]{display:none}
+#play i{flex:none;width:clamp(76px,15vw,112px);aspect-ratio:1;border-radius:50%;background:#e83838;box-shadow:0 8px 0 #981828,0 14px 0 #fff;display:grid;place-items:center}
+#play i::after{content:"";width:42%;height:46%;margin-left:12%;background:#fff;clip-path:polygon(0 0,100% 50%,0 100%)}
+#play span{background:#181830;border-radius:12px;padding:10px 16px}
+button:focus-visible{outline:4px solid #f8d030;outline-offset:2px}
+#pad{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#pad button{border:0;border-radius:16px;background:#f8d030;color:#181830;font-family:inherit;font-weight:700;font-size:17px;line-height:1;box-shadow:0 5px 0 #b87810;min-width:56px;min-height:52px;padding:0 12px;cursor:pointer;touch-action:none}
+#pad button.on{transform:translateY(4px);box-shadow:0 1px 0 #b87810}
+#dir{display:grid;grid-template-columns:repeat(3,56px);gap:7px}
+#dir button{padding:0;font-size:24px}
+#mid{display:grid;gap:10px}
+#pad #big{width:112px;height:112px;border-radius:50%;background:#e83838;color:#fff;font-size:22px;box-shadow:0 8px 0 #981828}
+#pad #big.on{transform:translateY(6px);box-shadow:0 2px 0 #981828}
+footer{width:min(100%,820px);color:#fff;text-align:center}
+footer p{margin:0 0 8px}footer a{color:#ffe680}
+kbd{font:inherit;font-weight:700;background:#fff;color:#181830;border-radius:6px;padding:1px 8px}
+@media(max-width:600px){body{background:linear-gradient(#4cb0ff 0 62vw,#585f78 62vw)}}
+@media(max-width:420px){#dir{grid-template-columns:repeat(3,44px)}#pad #big{width:92px;height:92px}#pad button{min-width:44px}}
+</style></head><body>
+<main>
+<div id="box"><canvas id="tv" width="512" height="448" role="img" aria-label="The game screen"></canvas>
+<button id="play"><i></i><span id="say">Play</span></button></div>
+<div id="pad" role="group" aria-label="Game buttons">
+<div id="dir"><span></span><button data-b="4" aria-label="Up">▲</button><span></span><button data-b="6" aria-label="Left">◀</button><button data-b="5" aria-label="Down">▼</button><button data-b="7" aria-label="Right, drive">▶</button></div>
+<div id="mid"><button data-b="10">Honk</button><button data-b="3">Start</button></div>
+<button id="big" data-b="0">Go!</button></div>
+</main>
+<footer>
+<p>Arrow keys drive. <kbd>Space</kbd> is the big red button, <kbd>H</kbd> honks, <kbd>Enter</kbd> is Start. Game controllers work too.</p>
+<p>At a bin, stop and press the red button. Hold Start to go back to the menu.</p>
+<p><a href="https://github.com/badamsz/garbage-truck-snes">How it's made</a>. Runs on <a href="https://github.com/angelo-wf/SnesJs">SnesJs</a> by angelo_wf (MIT License).</p>
+</footer>
+<script>
+const log = m => console.log(m), clearArray = a => a.fill(0);
+const getByteRep = x => x.toString(16), getWordRep = getByteRep, getLongRep = getByteRep;
+</script>
+<!--EMULATOR-->
+<script>{
+const ROM = "<!--ROM-->";      // the game, gzipped
+const $ = i => document.getElementById(i), say = t => $("say").textContent = t;
+const ctx = $("tv").getContext("2d"), img = ctx.createImageData(512, 480);
+const snes = new Snes();
+const FRAME = 1000 / 60.0988;
+let running = false, ready = false, last = 0, due = 0, audio = null, gain, playAt = 0;
+window.garbageTruck = { snes, frames: 0 };      // for the tests
+
+// ---- buttons: several things can hold the same one
+const held = {};
+const press = (b, who) => { (held[b] ??= new Set()).add(who); snes.setPad1ButtonPressed(b); };
+const release = (b, who) => { held[b]?.delete(who); if (!held[b]?.size) snes.setPad1ButtonReleased(b); };
+const releaseAll = () => { for (const b in held) { held[b].clear(); snes.setPad1ButtonReleased(+b); } document.querySelectorAll("#pad .on").forEach(e => e.classList.remove("on")); };
+
+const KEYS = { ArrowUp: 4, ArrowDown: 5, ArrowLeft: 6, ArrowRight: 7, Space: 0, KeyZ: 0, KeyX: 8, KeyA: 1, KeyS: 9, KeyH: 10, KeyQ: 10, KeyW: 11, Enter: 3 };
+addEventListener("keydown", e => {
+  if (!running || !(e.code in KEYS) || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  press(KEYS[e.code], e.code);
+});
+addEventListener("keyup", e => { if (e.code in KEYS) { if (running) e.preventDefault(); release(KEYS[e.code], e.code); } });
+
+for (const el of document.querySelectorAll("#pad button")) {
+  const b = +el.dataset.b;
+  el.addEventListener("pointerdown", e => { e.preventDefault(); if (!running) return start(); el.setPointerCapture(e.pointerId); el.classList.add("on"); press(b, "p" + e.pointerId); });
+  for (const t of ["pointerup", "pointercancel", "lostpointercapture"])
+    el.addEventListener(t, e => { el.classList.remove("on"); release(b, "p" + e.pointerId); });
+  el.addEventListener("contextmenu", e => e.preventDefault());
+}
+
+const padWas = {};
+function controllers() {
+  const on = new Set();
+  let list = [];
+  try { list = navigator.getGamepads?.() ?? []; } catch {}
+  for (const g of list) {
+    if (!g) continue;
+    [0, 8, 1, 9, 10, 11, , , 2, 3, , , 4, 5, 6, 7].forEach((b, i) => { if (g.buttons[i]?.pressed) on.add(b); });
+    if (g.axes[0] < -.5) on.add(6); if (g.axes[0] > .5) on.add(7);
+    if (g.axes[1] < -.5) on.add(4); if (g.axes[1] > .5) on.add(5);
+  }
+  for (let b = 0; b < 12; b++) {
+    if (on.has(b) && !padWas[b]) press(b, "gamepad");
+    if (!on.has(b) && padWas[b]) release(b, "gamepad");
+    padWas[b] = on.has(b);
+  }
+}
+
+// ---- sound: each frame is a short clip, queued right after the one before
+function sound() {
+  if (!audio) return;
+  const n = Math.round(audio.sampleRate / 60.0988), now = audio.currentTime;
+  const buf = audio.createBuffer(2, n, audio.sampleRate);
+  snes.setSamples(buf.getChannelData(0), buf.getChannelData(1), n);
+  if (playAt < now) playAt = now + .06;
+  if (playAt > now + .25) return;
+  const src = audio.createBufferSource();
+  src.buffer = buf; src.connect(gain); src.start(playAt);
+  playAt += n / audio.sampleRate;
+}
+
+function loop(t) {
+  if (!running) return;
+  requestAnimationFrame(loop);
+  due = Math.min(due + t - last, FRAME * 4);    // after a hiccup, do not race to catch up
+  last = t;
+  if (due < FRAME) return;
+  controllers();
+  while (due >= FRAME) {
+    due -= FRAME;
+    snes.runFrame(due >= FRAME);                // slow device: skip drawing, keep the speed
+    window.garbageTruck.frames++;
+    sound();
+  }
+  snes.setPixels(img.data);
+  ctx.putImageData(img, 0, -16);
+}
+
+function start() {
+  if (!ready || running) return;
+  try {
+    if (!audio) { audio = new (window.AudioContext || window.webkitAudioContext)(); gain = audio.createGain(); gain.gain.value = 1.5; gain.connect(audio.destination); }
+    audio.resume();
+  } catch { audio = null; }
+  running = true; $("play").hidden = true; $("play").blur();
+  due = 0; last = performance.now(); requestAnimationFrame(loop);
+}
+function pause() {
+  if (!running) return;
+  running = false; releaseAll(); audio?.suspend(); $("play").hidden = false; say("Keep playing");
+}
+$("play").addEventListener("click", start);
+addEventListener("blur", pause);
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+
+(async () => {
+  try {
+    const gz = Uint8Array.from(atob(ROM), c => c.charCodeAt(0));
+    const rom = new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    if (!snes.loadRom(rom, false)) throw Error("ROM refused");
+    snes.reset(true);
+    for (let i = 0; i < 90; i++) snes.runFrame(i < 89);     // title picture behind the button
+    snes.setPixels(img.data); ctx.putImageData(img, 0, -16);
+    ready = true;
+  } catch (e) { console.error(e); say("This browser is too old to play"); }
+})();
+}</script>
+</body></html>

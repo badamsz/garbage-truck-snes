@@ -182,6 +182,10 @@ loadSet:
     php
     rep #$30
     phx
+    sep #$20                ; no HDMA during these long DMAs: the earliest consoles
+    lda.b #0                ; can crash, and SnesJs swaps bytes. The vblank handler
+    sta.l $420C             ; turns it on again if the menu is showing.
+    rep #$20
     lda 7,s
     asl a
     tax

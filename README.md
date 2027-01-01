@@ -6,7 +6,9 @@ A SNES game for a 4-5 year old. Drive the truck, empty eight bins, tip the load
 out at the recycling centre, have a party, go on to the next street. You can't
 lose, and there is nothing to read.
 
-<p align="center"><img src="docs/img/play.gif" width="512" alt="The truck drives up to a bin, and its arm lifts the bin and empties it"></p>
+<p align="center"><a href="https://badamsz.github.io/garbage-truck-snes/"><img src="docs/img/play.gif" width="512" alt="The truck drives up to a bin, and its arm lifts the bin and empties it. Click to play."></a></p>
+
+<p align="center"><b><a href="https://badamsz.github.io/garbage-truck-snes/">▶ Play it in your browser</a></b></p>
 
 `garbagetruck.sfc` is the finished game.
 
@@ -101,6 +103,12 @@ After a rebuild, `python3 tools/zaparoo.py` refreshes `mister/` and the pictures
 on this page. It needs the bsnes test core described below.
 `python3 tools/preview.py` records the moving one at the top.
 
+`python3 tools/webpage.py` puts the new game into `docs/index.html`, the page
+behind the Play link. It's made from `web/page.html` and is a single file, so it
+also works when opened from a disk. GitHub Pages serves it from `docs/` on
+`main`. `node tests/test_web.js` plays a round with each truck in its emulator,
+and `node tests/test_page.js` tries the page itself in Chromium.
+
 ## Testing
 
 `make test` plays the game in two emulator cores (bsnes and Snes9x, built as
@@ -116,3 +124,9 @@ read the game's memory.
   that, and a test fails if anything goes over.
 - Work RAM holds random values at power-on and PVSnesLib does not clear all of
   it. Give every new variable a value in `gameBoot` or `gameReset`.
+
+## License
+
+[MIT](LICENSE). Two parts belong to others: `web/snesjs/` is
+[SnesJs](https://github.com/angelo-wf/SnesJs) by angelo_wf, also MIT, and
+`tools/bsnes-memory.patch` changes bsnes, so it follows bsnes's GPLv3.
