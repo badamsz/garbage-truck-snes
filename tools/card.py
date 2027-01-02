@@ -51,6 +51,11 @@ def truck(kind, color):
     return a
 
 
+def crop(a):
+    ys, xs = np.where(a[:, :, 3] > 0)
+    return a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+
+
 def front(kind, color, season):
     a = scene(season, W, H, 16, 172)
     logo = art.build_logo()
@@ -58,17 +63,14 @@ def front(kind, color, season):
     for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
         m = np.zeros_like(logo); m[logo[:, :, 3] > 0] = (*rgb("#f8f8f8"), 255)
         blit(a, m, lx + dx, ly + dy)
-    big = grow(truck(kind, color), 2)
-    ys, xs = np.where(big[:, :, 3] > 0)
-    big = big[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    big = crop(grow(truck(kind, color), 2))
     x, floor = {SIDE: 32, FRONT: 32, REAR: 30}[kind], 228
     load = grow((art.draw_dumpster if kind == FRONT else art.draw_bin)(0, lid=-30, happy=True), 2)
     s = Cv(W, H)
     s.ell(x + big.shape[1] / 2, floor - 1, big.shape[1] / 2 - 4, 5, "#383848"); s.ell(332, floor + 1, 30, 4, "#383848")
     blit(a, s.done(), 0, 0)
     blit(a, big, x, floor - big.shape[0])
-    ys, xs = np.where(load[:, :, 3] > 0)
-    load = load[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    load = crop(load)
     blit(a, load, 332 - load.shape[1] // 2, floor + 2 - load.shape[0])
     for sx, sy in ((322, 138), (344, 150), (336, 122)):
         blit(a, art.draw_star(7), sx, sy)
