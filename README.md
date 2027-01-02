@@ -110,7 +110,7 @@ cartridge before burning a chip.
 For one cartridge that holds only this game and can be written again, use a flash
 board such as MouseBiteLabs'
 [LoROM Flash](https://github.com/MouseBiteLabs/Super-Nintendo-Cartridges/tree/main/LoROM%20Flash):
-one M29F160 chip, its "Group A" parts, no battery. Write `garbage-truck.sfc` to it
+one M29F160 chip, its "Group A" parts, no battery. Write `garbagetruck.sfc` to it
 through the cartridge edge with an
 [Open Source Cartridge Reader](https://github.com/sanni/cartreader) or an
 [insideGadgets SNESxFlasher](https://shop.insidegadgets.com/product/snesxflasher/).
