@@ -82,6 +82,25 @@ brings the pictures, not the description).
 If an earlier `garbagetruck.sfc` is in `games/SNES/`, remove it or the game is
 listed twice.
 
+### NFC cards
+
+| | | |
+|---|---|---|
+| ![Green side loader card](docs/card/side-loader-front.png) | ![Blue front loader card](docs/card/front-loader-front.png) | ![Purple rear loader card](docs/card/rear-loader-front.png) |
+
+[`docs/card/cards.pdf`](docs/card/cards.pdf) has fronts and backs for three
+bank-card-size cards, on a Letter page that also prints on A4. Print at 100%, on
+sticker paper for a blank card. For a card printer or a print shop, use the PNGs
+in `docs/card/`; they include 3 mm of bleed. Then write this to the card with the
+Zaparoo app:
+
+```
+@SNES/Garbage Truck
+```
+
+All three start the same game; the truck is still chosen in the menu.
+`python3 tools/card.py` redraws them.
+
 ## On a cartridge
 
 1 MB (8 Mbit) LoROM, SlowROM, NTSC, no save RAM, no add-on chip. The file has
